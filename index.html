@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="theme-color"
+      content="#070b18"
+    />
+    <meta
+      name="description"
+      content="Cloud Balancer — distribute workloads and prevent server overload."
+    />
+    <title>Cloud Balancer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <div class="ambient ambient--blue" aria-hidden="true"></div>
+    <div class="ambient ambient--purple" aria-hidden="true"></div>
+
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Cloud Balancer home">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M7 21.5h17.1a4.9 4.9 0 0 0 .4-9.8A8.6 8.6 0 0 0 8 13.4 4.1 4.1 0 0 0 7 21.5Z" />
+              <path d="m12 17 3 3 6-7" />
+            </svg>
+          </span>
+          <span class="brand__name">CLOUD<span> / </span>OPS</span>
+        </a>
+        <div class="topbar__status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>NETWORK STATUS: <strong>STABLE</strong></span>
+        </div>
+      </header>
+
+      <section class="hero" aria-labelledby="game-title">
+        <div class="hero__copy">
+          <p class="eyebrow"><span>01</span> &nbsp; CLOUD INFRASTRUCTURE SIMULATOR</p>
+          <h1 id="game-title">CLOUD<br /><span>BALANCER</span></h1>
+          <p class="hero__subtitle">
+            Distribute Workloads.<br />
+            <span>Prevent Server Overload.</span>
+          </p>
+          <p class="hero__description">
+            Keep the cloud in equilibrium. Route traffic, steady your
+            infrastructure, and stay ahead of the next surge.
+          </p>
+          <button class="start-button" id="start-button" type="button">
+            <span class="start-button__icon" aria-hidden="true">▶</span>
+            <span id="button-label">START GAME</span>
+            <span class="start-button__arrow" aria-hidden="true">↗</span>
+          </button>
+          <p class="hero__hint"><span>↵</span> PRESS TO INITIALIZE</p>
+        </div>
+
+        <div class="visual" aria-label="Illustration of a cloud connected to server nodes">
+          <div class="visual__orbit visual__orbit--outer" aria-hidden="true"></div>
+          <div class="visual__orbit visual__orbit--inner" aria-hidden="true"></div>
+          <div class="visual__cross visual__cross--one" aria-hidden="true"></div>
+          <div class="visual__cross visual__cross--two" aria-hidden="true"></div>
+          <div class="visual__cloud">
+            <svg viewBox="0 0 260 180" role="img" aria-label="Cloud computing symbol">
+              <defs>
+                <linearGradient id="cloud-fill" x1="30" y1="22" x2="220" y2="170">
+                  <stop stop-color="#142951" />
+                  <stop offset="1" stop-color="#171531" />
+                </linearGradient>
+                <linearGradient id="cloud-stroke" x1="47" y1="46" x2="222" y2="149">
+                  <stop stop-color="#5EEBFF" />
+                  <stop offset=".52" stop-color="#6387FF" />
+                  <stop offset="1" stop-color="#B069FF" />
+                </linearGradient>
+                <filter id="cloud-glow" x="-40%" y="-50%" width="180%" height="200%">
+                  <feGaussianBlur stdDeviation="7" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+              <path
+                class="cloud-shape"
+                d="M68 137h129a36 36 0 0 0 2-72 56 56 0 0 0-105-6 39 39 0 0 0-26 74Z"
+                fill="url(#cloud-fill)"
+                stroke="url(#cloud-stroke)"
+                stroke-width="2"
+                filter="url(#cloud-glow)"
+              />
+              <path class="cloud-trace" d="M86 104h33l12-15 17 30 13-15h25" />
+              <circle class="cloud-pulse" cx="164" cy="104" r="3" />
+            </svg>
+          </div>
+
+          <div class="node node--top">
+            <span class="node__pulse"></span>
+            <span class="node__label">EDGE NODE <strong>01</strong></span>
+            <span class="node__meter"><i></i></span>
+          </div>
+          <div class="node node--left">
+            <span class="node__pulse"></span>
+            <span class="node__label">LOAD <strong>42%</strong></span>
+            <span class="node__meter"><i></i></span>
+          </div>
+          <div class="node node--right">
+            <span class="node__pulse"></span>
+            <span class="node__label">LOAD <strong>68%</strong></span>
+            <span class="node__meter"><i></i></span>
+          </div>
+          <div class="node node--bottom">
+            <span class="node__pulse"></span>
+            <span class="node__label">EDGE NODE <strong>04</strong></span>
+            <span class="node__meter"><i></i></span>
+          </div>
+          <span class="visual__coordinate visual__coordinate--left">N 37° 46' 49.2"</span>
+          <span class="visual__coordinate visual__coordinate--right">LATENCY &lt; 12MS</span>
+          <span class="visual__center-dot" aria-hidden="true"></span>
+        </div>
+
+        <div class="hero__index" aria-hidden="true">
+          <span>CB</span>
+          <i></i>
+          <span>SYS.001</span>
+        </div>
+      </section>
+
+      <section class="game-screen" id="game-screen" aria-labelledby="game-screen-title" hidden>
+        <div class="game-screen__heading">
+          <div>
+            <p class="eyebrow"><span>02</span> &nbsp; LIVE OPERATIONS</p>
+            <h2 id="game-screen-title" tabindex="-1">BALANCING <span>CHAMBER</span></h2>
+          </div>
+          <span class="game-screen__session"><i class="tiny-dot"></i> SESSION READY</span>
+        </div>
+
+        <div class="hud" aria-label="Game status">
+          <div class="hud__item">
+            <span class="hud__label">LEVEL</span>
+            <strong class="hud__value">01</strong>
+          </div>
+          <div class="hud__item">
+            <span class="hud__label">SCORE</span>
+            <strong class="hud__value">000000</strong>
+          </div>
+          <div class="hud__item">
+            <span class="hud__label">TIMER</span>
+            <strong class="hud__value">00:00</strong>
+          </div>
+          <div class="hud__item hud__item--server">
+            <span class="hud__label">SERVER STATUS</span>
+            <strong class="hud__value"><i class="tiny-dot"></i> STABLE</strong>
+          </div>
+        </div>
+
+        <div class="game-layout">
+          <div class="playfield">
+            <div class="playfield__topline">
+              <span>WORKLOAD NETWORK</span>
+              <span>AWAITING INITIALIZATION <i class="playfield__signal"></i></span>
+            </div>
+            <canvas
+              class="playfield__canvas"
+              id="game-canvas"
+              role="img"
+              aria-label="Empty workload network game area, awaiting initialization"
+            >
+              Workload network game area. Gameplay is not initialized.
+            </canvas>
+            <div class="playfield__coordinates" aria-hidden="true">
+              <span>GRID / 01</span>
+              <span>CB-NET // 2D</span>
+            </div>
+          </div>
+
+          <aside class="instructions" aria-labelledby="instructions-title">
+            <div class="instructions__heading">
+              <span class="instructions__icon" aria-hidden="true">⌘</span>
+              <div>
+                <p class="eyebrow">FIELD GUIDE</p>
+                <h3 id="instructions-title">INSTRUCTIONS</h3>
+              </div>
+            </div>
+            <p class="instructions__intro">
+              Keep your cloud infrastructure in equilibrium.
+            </p>
+            <ol class="instructions__list">
+              <li><span>01</span> Distribute incoming workloads across available servers.</li>
+              <li><span>02</span> Monitor server health and watch for rising load.</li>
+              <li><span>03</span> Prevent any server from reaching overload.</li>
+            </ol>
+            <div class="instructions__notice">
+              <span class="instructions__notice-dot"></span>
+              <span>GAMEPLAY MODULE<br /><strong>STANDING BY</strong></span>
+            </div>
+            <button class="restart-button" id="restart-button" type="button">
+              <span aria-hidden="true">↻</span>
+              RESTART
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div class="footer__item">
+          <span class="footer__label">SYSTEMS</span>
+          <span class="footer__value"><i class="tiny-dot"></i> ALL OPERATIONAL</span>
+        </div>
+        <div class="footer__item footer__item--center">
+          <span class="footer__label">BUILT FOR THE CLOUD ERA</span>
+        </div>
+        <div class="footer__item footer__item--right">
+          <span class="footer__label">BUILD <span class="footer__value">01.00.26</span></span>
+        </div>
+      </footer>
+
+      <p class="live-message" id="live-message" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>
