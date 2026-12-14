@@ -23,11 +23,11 @@ const serverStructures = [
   { id: "03", name: "BACKUP", load: 24, accent: "#b16cff" },
 ];
 const workloads = [
-  { value: "128 KB", accent: "#66eaff", shape: "hex", size: 16, angle: -2.55, orbit: 0.86, phase: 0 },
-  { value: "4.8 MB", accent: "#7f91ff", shape: "box", size: 20, angle: -1.95, orbit: 1.08, phase: 1.4 },
-  { value: "256 KB", accent: "#b16cff", shape: "diamond", size: 13, angle: -1.12, orbit: 0.96, phase: 2.8 },
-  { value: "12 MB", accent: "#57e6bf", shape: "ring", size: 15, angle: -0.35, orbit: 1.12, phase: 4.1 },
-  { value: "640 KB", accent: "#ff91d7", shape: "stack", size: 17, angle: 0.42, orbit: 0.98, phase: 5.4 },
+  { value: "128 KB", accent: "#66eaff", shape: "hex", size: 16, destination: 0, phase: 0 },
+  { value: "4.8 MB", accent: "#7f91ff", shape: "box", size: 20, destination: 1, phase: 1.4 },
+  { value: "256 KB", accent: "#b16cff", shape: "diamond", size: 13, destination: 2, phase: 2.8 },
+  { value: "12 MB", accent: "#57e6bf", shape: "ring", size: 15, destination: 0, phase: 4.1 },
+  { value: "640 KB", accent: "#ff91d7", shape: "stack", size: 17, destination: 2, phase: 5.4 },
 ];
 let serverHitAreas = [];
 
@@ -223,25 +223,65 @@ function drawPlayfield(time = 0) {
     canvasContext.setLineDash([]);
   }
 
-  function drawWorkloadPackets(time, hubX, hubY, radius) {
+  function drawWorkloadPackets(time, hubX, hubY, radius, serverPositions, serverTop, serverHeight, isCompactCanvas) {
     canvasContext.save();
     canvasContext.textAlign = "center";
     canvasContext.fillStyle = "#8192b2";
     canvasContext.font = '500 8px "DM Mono", monospace';
     canvasContext.fillText("INCOMING DATA", hubX, Math.max(9, hubY - radius - 20));
 
+    const targetY = serverTop - (isCompactCanvas ? 20 : 28);
+
+    workloads.forEach((workload, index) => {
+      const destinationX = serverPositions[workload.destination];
+      const controlX = hubX + (destinationX - hubX) * 0.5;
+      const controlY = isCompactCanvas
+        ? hubY + (targetY - hubY) * 0.16
+        : hubY + (targetY - hubY) * 0.28;
+
+      canvasContext.save();
+      canvasContext.beginPath();
+      canvasContext.moveTo(hubX, hubY);
+      canvasContext.quadraticCurveTo(controlX, controlY, destinationX, targetY);
+      canvasContext.strokeStyle = `${workload.accent}55`;
+      canvasContext.lineWidth = isCompactCanvas ? 1 : 1.4;
+      canvasContext.setLineDash([3, 8]);
+      canvasContext.lineDashOffset = -(time * 0.026 + index * 9);
+      canvasContext.shadowColor = workload.accent;
+      canvasContext.shadowBlur = 5;
+      canvasContext.stroke();
+      canvasContext.restore();
+      canvasContext.setLineDash([]);
+    });
+
     workloads.forEach((workload, index) => {
       const pulse = 0.5 + Math.sin(time * 0.0022 + workload.phase) * 0.5;
-      const floatX = Math.cos(time * 0.0007 + workload.phase) * 3.5;
-      const floatY = Math.sin(time * 0.0012 + workload.phase) * 5;
-      const orbitRadius = radius * workload.orbit;
-      const packetX = hubX + Math.cos(workload.angle) * orbitRadius + floatX;
-      const packetY = hubY + Math.sin(workload.angle) * orbitRadius + floatY;
+      const cycle = (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1;
+      const travel = Math.min(cycle / 0.76, 1);
+      const eased = travel * travel * (3 - 2 * travel);
+      const destinationX = serverPositions[workload.destination];
+      const controlX = hubX + (destinationX - hubX) * 0.5;
+      const controlY = isCompactCanvas
+        ? hubY + (targetY - hubY) * 0.16
+        : hubY + (targetY - hubY) * 0.28;
+      const inverse = 1 - eased;
+      const packetX =
+        inverse * inverse * hubX +
+        2 * inverse * eased * controlX +
+        eased * eased * destinationX;
+      const packetY =
+        inverse * inverse * hubY +
+        2 * inverse * eased * controlY +
+        eased * eased * targetY;
       const packetSize = radius < 40
         ? workload.size * 0.68 + pulse * 0.8
         : workload.size + pulse * 1.5;
+      const arrivalFade = cycle > 0.76 ? Math.max(0, 1 - (cycle - 0.76) / 0.24) : 1;
+      const launchFade = cycle < 0.08 ? cycle / 0.08 : 1;
+      const packetAlpha = arrivalFade * launchFade;
 
       canvasContext.save();
+      canvasContext.globalAlpha = packetAlpha;
       canvasContext.shadowColor = workload.accent;
       canvasContext.shadowBlur = 9 + pulse * 10;
       canvasContext.fillStyle = workload.accent;
@@ -467,7 +507,16 @@ function drawPlayfield(time = 0) {
   canvasContext.arc(hubX, hubY, 3, 0, Math.PI * 2);
   canvasContext.fill();
   canvasContext.shadowBlur = 0;
-  drawWorkloadPackets(time, hubX, hubY, radius);
+  drawWorkloadPackets(
+    time,
+    hubX,
+    hubY,
+    radius,
+    serverPositions,
+    serverTop,
+    serverHeight,
+    isCompactCanvas,
+  );
 
   for (const particle of particles) {
     const drift = (time * 0.000012 * particle.speed) % 1;
@@ -519,7 +568,7 @@ startButton.addEventListener("click", () => {
   }
   gameTitle.focus();
   liveMessage.textContent =
-    "Game screen opened. Three server structures are online. Five incoming workloads are visible near the cloud source.";
+    "Game screen opened. Three server structures are online. Five workloads are moving smoothly toward available servers.";
 });
 
 restartButton.addEventListener("click", () => {
