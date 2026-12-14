@@ -17,6 +17,8 @@ const particles = Array.from({ length: 28 }, (_, index) => ({
 let animationFrameId = null;
 let hoveredServer = -1;
 let selectedServer = -1;
+let hoveredWorkload = -1;
+let selectedWorkload = -1;
 const serverStructures = [
   { id: "01", name: "EDGE", load: 38, accent: "#54dfff" },
   { id: "02", name: "CORE", load: 62, accent: "#7f91ff" },
@@ -30,6 +32,7 @@ const workloads = [
   { value: "640 KB", accent: "#ff91d7", shape: "stack", size: 17, destination: 2, phase: 5.4 },
 ];
 let serverHitAreas = [];
+let workloadHitAreas = [];
 
 function drawPlayfield(time = 0) {
   const bounds = gameCanvas.getBoundingClientRect();
@@ -231,6 +234,7 @@ function drawPlayfield(time = 0) {
     canvasContext.fillText("INCOMING DATA", hubX, Math.max(9, hubY - radius - 20));
 
     const targetY = serverTop - (isCompactCanvas ? 20 : 28);
+    workloadHitAreas = [];
 
     workloads.forEach((workload, index) => {
       const destinationX = serverPositions[workload.destination];
@@ -279,6 +283,14 @@ function drawPlayfield(time = 0) {
       const arrivalFade = cycle > 0.76 ? Math.max(0, 1 - (cycle - 0.76) / 0.24) : 1;
       const launchFade = cycle < 0.08 ? cycle / 0.08 : 1;
       const packetAlpha = arrivalFade * launchFade;
+      const hitSize = isCompactCanvas ? 18 : Math.max(22, packetSize + 10);
+      workloadHitAreas[index] = {
+        left: packetX - hitSize,
+        right: packetX + hitSize,
+        top: packetY - hitSize,
+        bottom: packetY + hitSize,
+        visible: packetAlpha > 0.12,
+      };
 
       canvasContext.save();
       canvasContext.globalAlpha = packetAlpha;
@@ -338,6 +350,20 @@ function drawPlayfield(time = 0) {
         canvasContext.shadowBlur = 0;
         canvasContext.fillStyle = "rgba(7, 18, 40, 0.82)";
         canvasContext.fillRect(packetX - packetSize * 0.62, packetY - 1, packetSize * 1.24, 2);
+      }
+
+      if (selectedWorkload === index || hoveredWorkload === index) {
+        const highlightPulse = 0.5 + Math.sin(time * 0.006 + index) * 0.5;
+        canvasContext.shadowBlur = 0;
+        canvasContext.strokeStyle = selectedWorkload === index
+          ? "#ffffff"
+          : workload.accent;
+        canvasContext.lineWidth = selectedWorkload === index ? 2 : 1.5;
+        canvasContext.globalAlpha = selectedWorkload === index ? 1 : 0.55 + highlightPulse * 0.35;
+        canvasContext.beginPath();
+        canvasContext.arc(packetX, packetY, packetSize + 8 + highlightPulse * 3, 0, Math.PI * 2);
+        canvasContext.stroke();
+        canvasContext.globalAlpha = packetAlpha;
       }
 
       canvasContext.shadowBlur = 0;
@@ -401,7 +427,7 @@ function drawPlayfield(time = 0) {
     serverHitAreas[index] = {
       left: left - 8,
       right: right + 8,
-      top: serverTop - 12,
+      top: serverTop + serverHeight * 0.55,
       bottom: serverTop + serverHeight + 44,
     };
 
@@ -575,6 +601,11 @@ restartButton.addEventListener("click", () => {
   stopPlayfieldAnimation();
   gameScreen.hidden = true;
   shell.classList.remove("is-playing");
+  hoveredWorkload = -1;
+  selectedWorkload = -1;
+  hoveredServer = -1;
+  selectedServer = -1;
+  updateSelectionFeedback();
   startButton.focus();
   liveMessage.textContent = "Returned to the Cloud Balancer start screen.";
 });
@@ -593,25 +624,56 @@ function getCanvasPoint(event) {
   };
 }
 
-gameCanvas.addEventListener("mousemove", (event) => {
+function updateSelectionFeedback() {
+  const packetStatus = document.querySelector("#packet-status");
+  if (!packetStatus) {
+    return;
+  }
+  if (selectedWorkload >= 0) {
+    packetStatus.innerHTML =
+      `${workloads[selectedWorkload].value} SELECTED · CHOOSE SERVER ` +
+      '<i class="playfield__signal"></i>';
+  } else if (selectedServer >= 0) {
+    packetStatus.innerHTML =
+      `SERVER ${serverStructures[selectedServer].id} SELECTED ` +
+      '<i class="playfield__signal"></i>';
+  } else {
+    packetStatus.innerHTML =
+      '5 PACKETS ROUTING <i class="playfield__signal"></i>';
+  }
+}
+
+gameCanvas.addEventListener("pointermove", (event) => {
   const point = getCanvasPoint(event);
-  const nextHovered = serverHitAreas.findIndex(
+  const nextHoveredServer = serverHitAreas.findIndex(
     (area) =>
       point.x >= area.left &&
       point.x <= area.right &&
       point.y >= area.top &&
       point.y <= area.bottom,
   );
-  if (nextHovered !== hoveredServer) {
-    hoveredServer = nextHovered;
-    gameCanvas.style.cursor = nextHovered === -1 ? "default" : "pointer";
+  const nextHoveredWorkload = workloadHitAreas.findIndex(
+    (area) =>
+      area &&
+      area.visible &&
+      point.x >= area.left &&
+      point.x <= area.right &&
+      point.y >= area.top &&
+      point.y <= area.bottom,
+  );
+  if (nextHoveredServer !== hoveredServer || nextHoveredWorkload !== hoveredWorkload) {
+    hoveredServer = nextHoveredServer;
+    hoveredWorkload = nextHoveredWorkload;
+    gameCanvas.style.cursor =
+      nextHoveredServer !== -1 || nextHoveredWorkload !== -1 ? "pointer" : "default";
     drawPlayfield(performance.now());
   }
 });
 
-gameCanvas.addEventListener("mouseleave", () => {
-  if (hoveredServer !== -1) {
+gameCanvas.addEventListener("pointerleave", () => {
+  if (hoveredServer !== -1 || hoveredWorkload !== -1) {
     hoveredServer = -1;
+    hoveredWorkload = -1;
     gameCanvas.style.cursor = "default";
     drawPlayfield(performance.now());
   }
@@ -619,18 +681,48 @@ gameCanvas.addEventListener("mouseleave", () => {
 
 gameCanvas.addEventListener("click", (event) => {
   const point = getCanvasPoint(event);
-  const index = serverHitAreas.findIndex(
+  const serverIndex = serverHitAreas.findIndex(
     (area) =>
       point.x >= area.left &&
       point.x <= area.right &&
       point.y >= area.top &&
       point.y <= area.bottom,
   );
-  if (index === -1) {
+  const workloadIndex = workloadHitAreas.findIndex(
+    (area) =>
+      area &&
+      area.visible &&
+      point.x >= area.left &&
+      point.x <= area.right &&
+      point.y >= area.top &&
+      point.y <= area.bottom,
+  );
+
+  if (serverIndex !== -1) {
+    selectedServer = serverIndex;
+    const server = serverStructures[serverIndex];
+    if (selectedWorkload >= 0) {
+      const workload = workloads[selectedWorkload];
+      workload.destination = serverIndex;
+      liveMessage.textContent =
+        `Workload ${workload.value} assigned to Server ${server.id}, ${server.name}.`;
+    } else {
+      liveMessage.textContent =
+        `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
+    }
+    updateSelectionFeedback();
+    drawPlayfield(performance.now());
     return;
   }
-  selectedServer = index;
-  const server = serverStructures[index];
-  liveMessage.textContent = `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
-  drawPlayfield(performance.now());
+
+  if (workloadIndex !== -1) {
+    selectedWorkload = workloadIndex;
+    selectedServer = workloads[workloadIndex].destination;
+    const workload = workloads[workloadIndex];
+    liveMessage.textContent =
+      `Workload ${workload.value} selected. Choose Server 01, Server 02, or Server 03.`;
+    updateSelectionFeedback();
+    drawPlayfield(performance.now());
+    return;
+  }
 });

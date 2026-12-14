@@ -28,6 +28,11 @@ body {
     linear-gradient(135deg, #080d1c 0%, #080b19 53%, #0c0a1c 100%);
 }
 
+html {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body::before {
   position: fixed;
   z-index: 0;
@@ -750,6 +755,7 @@ h1 span {
   width: 100%;
   min-height: 0;
   flex: 1;
+  touch-action: manipulation;
 }
 
 .playfield__coordinates {
