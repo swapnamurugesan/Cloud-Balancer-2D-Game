@@ -20,16 +20,16 @@ let selectedServer = -1;
 let hoveredWorkload = -1;
 let selectedWorkload = -1;
 const serverStructures = [
-  { id: "01", name: "EDGE", load: 38, accent: "#54dfff" },
-  { id: "02", name: "CORE", load: 62, accent: "#7f91ff" },
-  { id: "03", name: "BACKUP", load: 24, accent: "#b16cff" },
+  { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff" },
+  { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff" },
+  { id: "03", name: "BACKUP", load: 24, capacity: 100, accent: "#b16cff" },
 ];
 const workloads = [
-  { value: "128 KB", accent: "#66eaff", shape: "hex", size: 16, destination: 0, phase: 0 },
-  { value: "4.8 MB", accent: "#7f91ff", shape: "box", size: 20, destination: 1, phase: 1.4 },
-  { value: "256 KB", accent: "#b16cff", shape: "diamond", size: 13, destination: 2, phase: 2.8 },
-  { value: "12 MB", accent: "#57e6bf", shape: "ring", size: 15, destination: 0, phase: 4.1 },
-  { value: "640 KB", accent: "#ff91d7", shape: "stack", size: 17, destination: 2, phase: 5.4 },
+  { value: "128 KB", units: 8, accent: "#66eaff", shape: "hex", size: 16, destination: 0, phase: 0, assigned: false, assignmentStart: 0 },
+  { value: "4.8 MB", units: 14, accent: "#7f91ff", shape: "box", size: 20, destination: 1, phase: 1.4, assigned: false, assignmentStart: 0 },
+  { value: "256 KB", units: 10, accent: "#b16cff", shape: "diamond", size: 13, destination: 2, phase: 2.8, assigned: false, assignmentStart: 0 },
+  { value: "12 MB", units: 18, accent: "#57e6bf", shape: "ring", size: 15, destination: 0, phase: 4.1, assigned: false, assignmentStart: 0 },
+  { value: "640 KB", units: 12, accent: "#ff91d7", shape: "stack", size: 17, destination: 2, phase: 5.4, assigned: false, assignmentStart: 0 },
 ];
 let serverHitAreas = [];
 let workloadHitAreas = [];
@@ -260,29 +260,49 @@ function drawPlayfield(time = 0) {
 
     workloads.forEach((workload, index) => {
       const pulse = 0.5 + Math.sin(time * 0.0022 + workload.phase) * 0.5;
-      const cycle = (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1;
-      const travel = Math.min(cycle / 0.76, 1);
-      const eased = travel * travel * (3 - 2 * travel);
       const destinationX = serverPositions[workload.destination];
       const controlX = hubX + (destinationX - hubX) * 0.5;
       const controlY = isCompactCanvas
         ? hubY + (targetY - hubY) * 0.16
         : hubY + (targetY - hubY) * 0.28;
-      const inverse = 1 - eased;
-      const packetX =
-        inverse * inverse * hubX +
-        2 * inverse * eased * controlX +
-        eased * eased * destinationX;
-      const packetY =
-        inverse * inverse * hubY +
-        2 * inverse * eased * controlY +
-        eased * eased * targetY;
+      let packetX;
+      let packetY;
+      let packetAlpha;
+
+      if (workload.assigned) {
+        const elapsed = Math.max(0, time - workload.assignmentStart);
+        const travel = Math.min(elapsed / 900, 1);
+        const eased = travel * travel * (3 - 2 * travel);
+        const inverse = 1 - eased;
+        packetX =
+          inverse * inverse * hubX +
+          2 * inverse * eased * controlX +
+          eased * eased * destinationX;
+        packetY =
+          inverse * inverse * hubY +
+          2 * inverse * eased * controlY +
+          eased * eased * targetY;
+        packetAlpha = elapsed < 1500 ? 1 : Math.max(0, 1 - (elapsed - 1500) / 500);
+      } else {
+        const cycle = (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1;
+        const travel = Math.min(cycle / 0.76, 1);
+        const eased = travel * travel * (3 - 2 * travel);
+        const inverse = 1 - eased;
+        packetX =
+          inverse * inverse * hubX +
+          2 * inverse * eased * controlX +
+          eased * eased * destinationX;
+        packetY =
+          inverse * inverse * hubY +
+          2 * inverse * eased * controlY +
+          eased * eased * targetY;
+        const arrivalFade = cycle > 0.76 ? Math.max(0, 1 - (cycle - 0.76) / 0.24) : 1;
+        const launchFade = cycle < 0.08 ? cycle / 0.08 : 1;
+        packetAlpha = arrivalFade * launchFade;
+      }
       const packetSize = radius < 40
         ? workload.size * 0.68 + pulse * 0.8
         : workload.size + pulse * 1.5;
-      const arrivalFade = cycle > 0.76 ? Math.max(0, 1 - (cycle - 0.76) / 0.24) : 1;
-      const launchFade = cycle < 0.08 ? cycle / 0.08 : 1;
-      const packetAlpha = arrivalFade * launchFade;
       const hitSize = isCompactCanvas ? 18 : Math.max(22, packetSize + 10);
       workloadHitAreas[index] = {
         left: packetX - hitSize,
@@ -605,7 +625,16 @@ restartButton.addEventListener("click", () => {
   selectedWorkload = -1;
   hoveredServer = -1;
   selectedServer = -1;
+  serverStructures[0].load = 38;
+  serverStructures[1].load = 62;
+  serverStructures[2].load = 24;
+  workloads.forEach((workload, index) => {
+    workload.assigned = false;
+    workload.assignmentStart = 0;
+    workload.destination = [0, 1, 2, 0, 2][index];
+  });
   updateSelectionFeedback();
+  updateServerStatus();
   startButton.focus();
   liveMessage.textContent = "Returned to the Cloud Balancer start screen.";
 });
@@ -638,8 +667,31 @@ function updateSelectionFeedback() {
       `SERVER ${serverStructures[selectedServer].id} SELECTED ` +
       '<i class="playfield__signal"></i>';
   } else {
+    const remaining = workloads.filter((workload) => !workload.assigned).length;
     packetStatus.innerHTML =
-      '5 PACKETS ROUTING <i class="playfield__signal"></i>';
+      `${remaining} PACKETS ROUTING <i class="playfield__signal"></i>`;
+  }
+}
+
+function updateServerStatus() {
+  const statusValue = document.querySelector(".hud__item--server .hud__value");
+  const topStatus = document.querySelector(".topbar__status strong");
+  if (!statusValue) {
+    return;
+  }
+  const overloaded = serverStructures.some((server) => server.load >= 100);
+  const warning = serverStructures.some((server) => server.load >= 85);
+  const label = overloaded ? "CRITICAL" : warning ? "HIGH LOAD" : "STABLE";
+  statusValue.innerHTML =
+    '<i class="tiny-dot"></i> ' +
+    label;
+  if (topStatus) {
+    topStatus.textContent = overloaded || warning ? "ELEVATED" : "STABLE";
+  }
+  const dot = statusValue.querySelector(".tiny-dot");
+  if (dot) {
+    dot.style.background =
+      overloaded ? "#ff6b7a" : warning ? "#ffc66b" : "#57e6bf";
   }
 }
 
@@ -703,9 +755,27 @@ gameCanvas.addEventListener("click", (event) => {
     const server = serverStructures[serverIndex];
     if (selectedWorkload >= 0) {
       const workload = workloads[selectedWorkload];
+      if (workload.assigned) {
+        liveMessage.textContent =
+          `Assignment error: ${workload.value} is already assigned.`;
+        return;
+      }
+      if (server.load + workload.units > server.capacity) {
+        liveMessage.textContent =
+          `Assignment error: Server ${server.id}, ${server.name} lacks enough capacity.`;
+        updateSelectionFeedback();
+        drawPlayfield(performance.now());
+        return;
+      }
+      server.load = Math.min(server.capacity, server.load + workload.units);
       workload.destination = serverIndex;
+      workload.assigned = true;
+      workload.assignmentStart = performance.now();
+      selectedWorkload = -1;
+      selectedServer = -1;
       liveMessage.textContent =
-        `Workload ${workload.value} assigned to Server ${server.id}, ${server.name}.`;
+        `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is now ${server.load} percent.`;
+      updateServerStatus();
     } else {
       liveMessage.textContent =
         `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
@@ -716,6 +786,11 @@ gameCanvas.addEventListener("click", (event) => {
   }
 
   if (workloadIndex !== -1) {
+    if (workloads[workloadIndex].assigned) {
+      liveMessage.textContent =
+        `Workload ${workloads[workloadIndex].value} is already assigned. Choose a remaining workload.`;
+      return;
+    }
     selectedWorkload = workloadIndex;
     selectedServer = workloads[workloadIndex].destination;
     const workload = workloads[workloadIndex];
