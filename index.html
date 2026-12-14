@@ -186,8 +186,12 @@
               </div>
             </div>
             <p class="instructions__intro">
-              Keep your cloud infrastructure in equilibrium.
+              Keep your cloud infrastructure in equilibrium. Use each stage brief to route workloads to the correct server.
             </p>
+            <section class="challenge-guide" aria-labelledby="challenge-guide-title">
+              <p class="challenge-guide__eyebrow" id="challenge-guide-title">LEVEL 1 BRIEFING</p>
+              <div id="stage-guide" aria-live="polite"></div>
+            </section>
             <ol class="instructions__list">
               <li><span>01</span> Distribute incoming workloads across available servers.</li>
               <li><span>02</span> Monitor server health and watch for rising load.</li>
@@ -208,6 +212,20 @@
               RESTART
             </button>
           </aside>
+        </div>
+
+        <div class="level-overlay" id="level-overlay" role="dialog" aria-modal="true" aria-labelledby="level-overlay-title" hidden>
+          <div class="level-overlay__card">
+            <p class="eyebrow"><span>LEVEL 1</span> &nbsp; BALANCING CHALLENGE</p>
+            <h2 id="level-overlay-title">LEVEL COMPLETE</h2>
+            <p class="level-overlay__message" id="level-overlay-message"></p>
+            <div class="level-overlay__actions">
+              <button class="start-button level-overlay__button" id="next-level-button" type="button">NEXT LEVEL <span aria-hidden="true">↗</span></button>
+              <button class="restart-button" id="retry-level-button" type="button" hidden>RETRY LEVEL</button>
+              <button class="restart-button" id="replay-level-button" type="button" hidden>PLAY LEVEL 1 AGAIN</button>
+              <button class="restart-button" id="return-home-button" type="button">BACK TO HOME</button>
+            </div>
+          </div>
         </div>
       </section>
 

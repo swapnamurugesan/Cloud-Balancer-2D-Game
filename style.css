@@ -601,6 +601,7 @@ h1 span {
 }
 
 .game-screen {
+  position: relative;
   display: flex;
   min-height: 0;
   padding: 27px 0 34px;
@@ -693,6 +694,7 @@ h1 span {
   min-height: 350px;
   flex: 1;
   gap: 14px;
+  align-items: start;
   grid-template-columns: minmax(0, 1fr) 248px;
 }
 
@@ -708,6 +710,7 @@ h1 span {
   position: relative;
   display: flex;
   min-width: 0;
+  height: min(60vh, 600px);
   min-height: 350px;
   flex-direction: column;
   background:
@@ -810,6 +813,80 @@ h1 span {
   line-height: 1.55;
 }
 
+.challenge-guide {
+  margin: 0 0 15px;
+  padding: 11px 10px;
+  border: 1px solid rgb(102 234 255 / 18%);
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgb(41 89 128 / 13%), rgb(81 61 133 / 12%));
+  color: #aebbd3;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.challenge-guide__eyebrow {
+  margin: 0 0 5px;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+.challenge-guide p {
+  margin: 0 0 6px;
+}
+
+.challenge-guide__steps,
+.challenge-guide__limit {
+  color: #8290ad;
+  font-size: 8px;
+}
+
+.challenge-guide__tasks {
+  display: grid;
+  margin: 7px 0;
+  padding: 0;
+  gap: 5px;
+  list-style: none;
+}
+
+.challenge-guide__tasks li {
+  display: grid;
+  align-items: center;
+  column-gap: 7px;
+  grid-template-columns: 19px 1fr;
+}
+
+.challenge-guide__tasks li > span {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1px solid rgb(102 234 255 / 30%);
+  border-radius: 50%;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 7px;
+  grid-row: span 2;
+}
+
+.challenge-guide__tasks strong {
+  color: #e2ebfb;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.challenge-guide__tasks small {
+  color: #8290ad;
+  font-size: 7px;
+}
+
+.challenge-guide__tasks .task-item--complete strong,
+.challenge-guide__tasks .task-item--complete > span {
+  color: #57e6bf;
+}
+
 .instructions__list {
   display: grid;
   margin: 0;
@@ -889,6 +966,62 @@ h1 span {
 .restart-button span {
   color: var(--cyan);
   font-size: 16px;
+}
+
+.level-overlay[hidden] {
+  display: none;
+}
+
+.level-overlay {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  background: rgb(5 9 23 / 82%);
+  inset: 0;
+  backdrop-filter: blur(8px);
+}
+
+.level-overlay__card {
+  width: min(100%, 470px);
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid rgb(102 234 255 / 35%);
+  border-radius: 7px;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(68 135 205 / 18%), transparent 58%),
+    linear-gradient(145deg, #101a33, #0b1022);
+  box-shadow: 0 0 45px rgb(65 151 255 / 13%), inset 0 0 28px rgb(99 136 255 / 5%);
+  text-align: center;
+}
+
+.level-overlay__card .eyebrow {
+  margin-bottom: 12px;
+}
+
+.level-overlay__card h2 {
+  margin: 0;
+  color: #eef4ff;
+  font-size: clamp(27px, 5vw, 40px);
+  letter-spacing: -0.06em;
+}
+
+.level-overlay__message {
+  margin: 13px auto 23px;
+  color: #aebbd3;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.level-overlay__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.level-overlay__button {
+  min-width: 190px;
 }
 
 @keyframes trace-in {
@@ -1071,12 +1204,34 @@ h1 span {
   }
 
   .playfield {
-    min-height: 300px;
+    width: 100%;
+    height: clamp(320px, 82vw, 390px);
+    min-height: 320px;
   }
 
   .instructions {
     min-height: 250px;
     padding: 16px;
+  }
+
+  .challenge-guide {
+    font-size: 9px;
+  }
+
+  .level-overlay {
+    padding: 14px;
+  }
+
+  .level-overlay__message {
+    font-size: 11px;
+  }
+
+  .level-overlay__actions {
+    flex-direction: column;
+  }
+
+  .level-overlay__actions button {
+    width: 100%;
   }
 
   .instructions__notice {
