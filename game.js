@@ -22,6 +22,13 @@ const serverStructures = [
   { id: "02", name: "CORE", load: 62, accent: "#7f91ff" },
   { id: "03", name: "BACKUP", load: 24, accent: "#b16cff" },
 ];
+const workloads = [
+  { value: "128 KB", accent: "#66eaff", shape: "hex", size: 16, angle: -2.55, orbit: 0.86, phase: 0 },
+  { value: "4.8 MB", accent: "#7f91ff", shape: "box", size: 20, angle: -1.95, orbit: 1.08, phase: 1.4 },
+  { value: "256 KB", accent: "#b16cff", shape: "diamond", size: 13, angle: -1.12, orbit: 0.96, phase: 2.8 },
+  { value: "12 MB", accent: "#57e6bf", shape: "ring", size: 15, angle: -0.35, orbit: 1.12, phase: 4.1 },
+  { value: "640 KB", accent: "#ff91d7", shape: "stack", size: 17, angle: 0.42, orbit: 0.98, phase: 5.4 },
+];
 let serverHitAreas = [];
 
 function drawPlayfield(time = 0) {
@@ -216,19 +223,132 @@ function drawPlayfield(time = 0) {
     canvasContext.setLineDash([]);
   }
 
+  function drawWorkloadPackets(time, hubX, hubY, radius) {
+    canvasContext.save();
+    canvasContext.textAlign = "center";
+    canvasContext.fillStyle = "#8192b2";
+    canvasContext.font = '500 8px "DM Mono", monospace';
+    canvasContext.fillText("INCOMING DATA", hubX, Math.max(9, hubY - radius - 20));
+
+    workloads.forEach((workload, index) => {
+      const pulse = 0.5 + Math.sin(time * 0.0022 + workload.phase) * 0.5;
+      const floatX = Math.cos(time * 0.0007 + workload.phase) * 3.5;
+      const floatY = Math.sin(time * 0.0012 + workload.phase) * 5;
+      const orbitRadius = radius * workload.orbit;
+      const packetX = hubX + Math.cos(workload.angle) * orbitRadius + floatX;
+      const packetY = hubY + Math.sin(workload.angle) * orbitRadius + floatY;
+      const packetSize = radius < 40
+        ? workload.size * 0.68 + pulse * 0.8
+        : workload.size + pulse * 1.5;
+
+      canvasContext.save();
+      canvasContext.shadowColor = workload.accent;
+      canvasContext.shadowBlur = 9 + pulse * 10;
+      canvasContext.fillStyle = workload.accent;
+      canvasContext.strokeStyle = workload.accent;
+      canvasContext.lineWidth = 1.2;
+
+      if (workload.shape === "hex") {
+        canvasContext.beginPath();
+        for (let side = 0; side < 6; side += 1) {
+          const hexAngle = (Math.PI / 3) * side - Math.PI / 6;
+          const x = packetX + Math.cos(hexAngle) * packetSize;
+          const y = packetY + Math.sin(hexAngle) * packetSize;
+          if (side === 0) canvasContext.moveTo(x, y);
+          else canvasContext.lineTo(x, y);
+        }
+        canvasContext.closePath();
+        canvasContext.fill();
+      } else if (workload.shape === "diamond") {
+        canvasContext.beginPath();
+        canvasContext.moveTo(packetX, packetY - packetSize);
+        canvasContext.lineTo(packetX + packetSize * 0.82, packetY);
+        canvasContext.lineTo(packetX, packetY + packetSize);
+        canvasContext.lineTo(packetX - packetSize * 0.82, packetY);
+        canvasContext.closePath();
+        canvasContext.fill();
+      } else if (workload.shape === "ring") {
+        canvasContext.beginPath();
+        canvasContext.arc(packetX, packetY, packetSize, 0, Math.PI * 2);
+        canvasContext.stroke();
+        canvasContext.beginPath();
+        canvasContext.arc(packetX, packetY, packetSize * 0.42, 0, Math.PI * 2);
+        canvasContext.fill();
+      } else if (workload.shape === "stack") {
+        for (let layer = 0; layer < 3; layer += 1) {
+          canvasContext.globalAlpha = 0.5 + layer * 0.18;
+          canvasContext.fillRect(
+            packetX - packetSize * 0.82,
+            packetY - packetSize + layer * packetSize * 0.55,
+            packetSize * 1.64,
+            packetSize * 0.32,
+          );
+        }
+        canvasContext.globalAlpha = 1;
+      } else {
+        canvasContext.beginPath();
+        canvasContext.roundRect(
+          packetX - packetSize,
+          packetY - packetSize * 0.72,
+          packetSize * 2,
+          packetSize * 1.44,
+          3,
+        );
+        canvasContext.fill();
+        canvasContext.shadowBlur = 0;
+        canvasContext.fillStyle = "rgba(7, 18, 40, 0.82)";
+        canvasContext.fillRect(packetX - packetSize * 0.62, packetY - 1, packetSize * 1.24, 2);
+      }
+
+      canvasContext.shadowBlur = 0;
+      canvasContext.fillStyle = "rgba(8, 17, 36, 0.9)";
+      canvasContext.beginPath();
+      canvasContext.roundRect(packetX - 24, packetY + packetSize + 7, 48, 13, 3);
+      canvasContext.fill();
+      canvasContext.strokeStyle = `${workload.accent}99`;
+      canvasContext.stroke();
+      canvasContext.fillStyle = "#dbe9ff";
+      canvasContext.font = '700 7px "DM Mono", monospace';
+      canvasContext.fillText(workload.value, packetX, packetY + packetSize + 16);
+      canvasContext.restore();
+
+      canvasContext.fillStyle = workload.accent;
+      canvasContext.globalAlpha = 0.55 + pulse * 0.35;
+      canvasContext.beginPath();
+      canvasContext.arc(packetX, packetY, 1.2, 0, Math.PI * 2);
+      canvasContext.fill();
+      canvasContext.globalAlpha = 1;
+    });
+
+    canvasContext.restore();
+  }
+
+  const isCompactCanvas = width < 620;
   const hubX = width * 0.5;
-  const hubY = height * 0.43;
-  const serverPositions = [width * 0.24, width * 0.5, width * 0.76];
-  const serverWidth = Math.max(42, Math.min(width * 0.13, 78));
-  const serverHeight = height * 0.38;
-  const serverTop = height * 0.26;
+  const hubY = isCompactCanvas ? height * 0.29 : height * 0.43;
+  const serverPositions = isCompactCanvas
+    ? [width * 0.18, width * 0.5, width * 0.82]
+    : [width * 0.24, width * 0.5, width * 0.76];
+  const serverWidth = isCompactCanvas
+    ? Math.max(54, Math.min(width * 0.16, 64))
+    : Math.max(42, Math.min(width * 0.13, 78));
+  const serverHeight = isCompactCanvas ? height * 0.28 : height * 0.38;
+  const serverTop = isCompactCanvas ? height * 0.52 : height * 0.26;
   serverHitAreas = [];
 
   serverStructures.forEach((server, index) => {
     const serverX = serverPositions[index];
     const isActive = selectedServer === index;
     const isHovered = hoveredServer === index;
-    drawLink(hubX, hubY + height * 0.05, serverX, serverTop + serverHeight * 0.82, height * 0.63, index * 7, server.accent);
+    drawLink(
+      hubX,
+      hubY + height * (isCompactCanvas ? 0.03 : 0.05),
+      serverX,
+      serverTop + serverHeight * 0.82,
+      height * (isCompactCanvas ? 0.38 : 0.63),
+      index * 7,
+      server.accent,
+    );
   });
 
   serverStructures.forEach((server, index) => {
@@ -313,7 +433,9 @@ function drawPlayfield(time = 0) {
     canvasContext.restore();
   });
 
-  const radius = Math.min(width * 0.12, height * 0.18, 82);
+  const radius = isCompactCanvas
+    ? Math.min(width * 0.09, height * 0.15, 34)
+    : Math.min(width * 0.12, height * 0.18, 82);
   canvasContext.strokeStyle = "rgba(104, 195, 255, 0.42)";
   canvasContext.shadowColor = "#54dfff";
   canvasContext.shadowBlur = 12;
@@ -345,6 +467,7 @@ function drawPlayfield(time = 0) {
   canvasContext.arc(hubX, hubY, 3, 0, Math.PI * 2);
   canvasContext.fill();
   canvasContext.shadowBlur = 0;
+  drawWorkloadPackets(time, hubX, hubY, radius);
 
   for (const particle of particles) {
     const drift = (time * 0.000012 * particle.speed) % 1;
@@ -358,14 +481,16 @@ function drawPlayfield(time = 0) {
   }
 
   canvasContext.textAlign = "center";
-  canvasContext.shadowColor = "rgba(5, 11, 25, 0.95)";
-  canvasContext.shadowBlur = 8;
-  canvasContext.fillStyle = "#b8c8e5";
-  canvasContext.font = '500 10px "DM Mono", monospace';
-  canvasContext.fillText("THREE-SERVER CLUSTER ACTIVE", hubX, hubY - radius - 16);
-  canvasContext.fillStyle = "#647492";
-  canvasContext.font = '9px "DM Mono", monospace';
-  canvasContext.fillText("SELECT A SERVER TO INSPECT", hubX, hubY - radius - 3);
+  if (!isCompactCanvas) {
+    canvasContext.shadowColor = "rgba(5, 11, 25, 0.95)";
+    canvasContext.shadowBlur = 8;
+    canvasContext.fillStyle = "#b8c8e5";
+    canvasContext.font = '500 10px "DM Mono", monospace';
+    canvasContext.fillText("THREE-SERVER CLUSTER ACTIVE", hubX, hubY - radius - 16);
+    canvasContext.fillStyle = "#647492";
+    canvasContext.font = '9px "DM Mono", monospace';
+    canvasContext.fillText("SELECT A SERVER TO INSPECT", hubX, hubY - radius - 3);
+  }
   canvasContext.shadowBlur = 0;
 }
 
@@ -394,7 +519,7 @@ startButton.addEventListener("click", () => {
   }
   gameTitle.focus();
   liveMessage.textContent =
-    "Game screen opened. Three server structures are online and ready for inspection.";
+    "Game screen opened. Three server structures are online. Five incoming workloads are visible near the cloud source.";
 });
 
 restartButton.addEventListener("click", () => {
