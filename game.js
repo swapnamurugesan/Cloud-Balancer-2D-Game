@@ -23,10 +23,12 @@ let score = 0;
 let elapsedSeconds = 0;
 let timerIntervalId = null;
 let levelFinished = false;
+let collisionFlashIndex = -1;
+let collisionFlashUntil = 0;
 const serverStructures = [
-  { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff" },
-  { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff" },
-  { id: "03", name: "BACKUP", load: 24, capacity: 100, accent: "#b16cff" },
+  { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff", overloaded: false, warningUntil: 0 },
+  { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff", overloaded: false, warningUntil: 0 },
+  { id: "03", name: "BACKUP", load: 24, capacity: 100, accent: "#b16cff", overloaded: false, warningUntil: 0 },
 ];
 const workloads = [
   { value: "128 KB", units: 8, accent: "#66eaff", shape: "hex", size: 16, destination: 0, phase: 0, assigned: false, assignmentStart: 0 },
@@ -37,6 +39,7 @@ const workloads = [
 ];
 let serverHitAreas = [];
 let workloadHitAreas = [];
+let serverCollisionAreas = [];
 
 function drawPlayfield(time = 0) {
   const bounds = gameCanvas.getBoundingClientRect();
@@ -316,6 +319,25 @@ function drawPlayfield(time = 0) {
         visible: packetAlpha > 0.12,
       };
 
+      if (workload.assigned) {
+        const elapsed = time - workload.assignmentStart;
+        if (elapsed >= 900 && elapsed <= 1050) {
+          const packetBounds = {
+            left: packetX - packetSize,
+            right: packetX + packetSize,
+            top: packetY - packetSize,
+            bottom: packetY + packetSize,
+          };
+          const collidedServer = serverCollisionAreas.findIndex((area) =>
+            rectanglesCollide(packetBounds, area),
+          );
+          if (collidedServer !== -1) {
+            collisionFlashIndex = collidedServer;
+            collisionFlashUntil = time + 900;
+          }
+        }
+      }
+
       canvasContext.save();
       canvasContext.globalAlpha = packetAlpha;
       canvasContext.shadowColor = workload.accent;
@@ -425,6 +447,7 @@ function drawPlayfield(time = 0) {
   const serverHeight = isCompactCanvas ? height * 0.28 : height * 0.38;
   const serverTop = isCompactCanvas ? height * 0.52 : height * 0.26;
   serverHitAreas = [];
+  serverCollisionAreas = [];
 
   serverStructures.forEach((server, index) => {
     const serverX = serverPositions[index];
@@ -450,8 +473,14 @@ function drawPlayfield(time = 0) {
     serverHitAreas[index] = {
       left: left - 8,
       right: right + 8,
-      top: serverTop + serverHeight * 0.55,
+      top: serverTop - 12,
       bottom: serverTop + serverHeight + 44,
+    };
+    serverCollisionAreas[index] = {
+      left: left - 14,
+      right: right + 14,
+      top: serverTop - 10,
+      bottom: serverTop + serverHeight + 12,
     };
 
     canvasContext.save();
@@ -464,14 +493,18 @@ function drawPlayfield(time = 0) {
     casing.addColorStop(1, "rgba(21, 22, 50, 0.98)");
     canvasContext.fillStyle = casing;
     canvasContext.strokeStyle =
-      server.load >= 100
+      server.overloaded ||
+      server.load >= 100 ||
+      server.warningUntil > performance.now() ||
+      (collisionFlashIndex === index && collisionFlashUntil > performance.now())
         ? "#ff5f78"
         : server.load >= 85
           ? "#ffd166"
           : isActive || isHovered
             ? server.accent
             : "rgba(111, 157, 218, 0.48)";
-    canvasContext.lineWidth = isActive ? 2 : 1;
+    canvasContext.lineWidth =
+      server.overloaded || server.load >= 100 ? 3 : isActive ? 2 : 1;
     canvasContext.fillRect(left, serverTop, serverWidth, serverHeight);
     canvasContext.strokeRect(left + 0.5, serverTop + 0.5, serverWidth - 1, serverHeight - 1);
     canvasContext.fillStyle = server.accent;
@@ -517,9 +550,17 @@ function drawPlayfield(time = 0) {
     canvasContext.font = '500 9px "DM Mono", monospace';
     canvasContext.fillText(`SERVER ${server.id}`, serverX, serverTop + serverHeight + 22);
     const loadState =
-      server.load >= 100 ? "MAX" : server.load >= 85 ? "WARN" : "NORMAL";
+      server.overloaded || server.load >= 100
+        ? "MAX"
+        : server.load >= 85
+          ? "WARN"
+          : "NORMAL";
     const loadColor =
-      server.load >= 100 ? "#ff5f78" : server.load >= 85 ? "#ffd166" : "#57e6bf";
+      server.overloaded || server.load >= 100
+        ? "#ff5f78"
+        : server.load >= 85 || server.warningUntil > performance.now()
+          ? "#ffd166"
+          : "#57e6bf";
     canvasContext.fillStyle = loadColor;
     canvasContext.font = '700 9px "DM Mono", monospace';
     canvasContext.fillText(`${server.load}%  ${server.name}  ${loadState}`, serverX, serverTop + serverHeight + 34);
@@ -626,11 +667,19 @@ startButton.addEventListener("click", () => {
   levelFinished = false;
   serverStructures.forEach((server) => {
     server.bonusAwarded = false;
+    server.overloaded = false;
+    server.warningUntil = 0;
   });
-  workloads.forEach((workload) => {
+  serverStructures[0].load = 38;
+  serverStructures[1].load = 62;
+  serverStructures[2].load = 24;
+  collisionFlashIndex = -1;
+  collisionFlashUntil = 0;
+  workloads.forEach((workload, index) => {
     workload.assigned = false;
     workload.scoreAwarded = false;
     workload.assignmentStart = 0;
+    workload.destination = [0, 1, 2, 0, 2][index];
   });
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
@@ -663,6 +712,12 @@ restartButton.addEventListener("click", () => {
   serverStructures[0].load = 38;
   serverStructures[1].load = 62;
   serverStructures[2].load = 24;
+  serverStructures.forEach((server) => {
+    server.overloaded = false;
+    server.warningUntil = 0;
+  });
+  collisionFlashIndex = -1;
+  collisionFlashUntil = 0;
   workloads.forEach((workload, index) => {
     workload.assigned = false;
     workload.scoreAwarded = false;
@@ -692,6 +747,15 @@ function getCanvasPoint(event) {
     x: event.clientX - bounds.left,
     y: event.clientY - bounds.top,
   };
+}
+
+function rectanglesCollide(first, second) {
+  return (
+    first.left <= second.right &&
+    first.right >= second.left &&
+    first.top <= second.bottom &&
+    first.bottom >= second.top
+  );
 }
 
 function updateSelectionFeedback() {
@@ -762,8 +826,16 @@ function updateServerStatus() {
   if (!statusValue) {
     return;
   }
-  const overloaded = serverStructures.some((server) => server.load >= 100);
-  const warning = serverStructures.some((server) => server.load >= 85);
+  const overloaded = serverStructures.some(
+    (server) =>
+      server.load > 100 ||
+      server.load >= 100 ||
+      server.overloaded ||
+      server.warningUntil > performance.now(),
+  );
+  const warning = serverStructures.some(
+    (server) => server.load >= 85 && server.load < 100,
+  );
   const label = overloaded ? "CRITICAL" : warning ? "HIGH LOAD" : "STABLE";
   statusValue.innerHTML =
     '<i class="tiny-dot"></i> ' +
@@ -895,15 +967,25 @@ gameCanvas.addEventListener("click", (event) => {
         return;
       }
       if (server.load >= server.capacity) {
+        server.overloaded = true;
+        server.warningUntil = performance.now() + 1800;
+        collisionFlashIndex = serverIndex;
+        collisionFlashUntil = server.warningUntil;
         liveMessage.textContent =
           `Overload warning: Server ${server.id}, ${server.name} is at 100 percent. Choose another available server.`;
+        updateServerStatus();
         updateSelectionFeedback();
         drawPlayfield(performance.now());
         return;
       }
       if (server.load + workload.units > server.capacity) {
+        const attemptedLoad = server.load + workload.units;
+        server.warningUntil = performance.now() + 1800;
+        collisionFlashIndex = serverIndex;
+        collisionFlashUntil = server.warningUntil;
         liveMessage.textContent =
-          `Overload warning: ${workload.value} would exceed Server ${server.id}, ${server.name} capacity (${server.load + workload.units}% needed). Choose another server.`;
+          `Overload warning: ${workload.value} would exceed Server ${server.id}, ${server.name} capacity (${attemptedLoad}% needed). Choose another server.`;
+        updateServerStatus();
         updateSelectionFeedback();
         drawPlayfield(performance.now());
         return;
@@ -912,6 +994,9 @@ gameCanvas.addEventListener("click", (event) => {
       workload.destination = serverIndex;
       workload.assigned = true;
       workload.assignmentStart = performance.now();
+      server.overloaded = server.load >= 100;
+      collisionFlashIndex = serverIndex;
+      collisionFlashUntil = performance.now() + (server.overloaded ? 1800 : 700);
       selectedWorkload = -1;
       selectedServer = -1;
       const state =
