@@ -443,7 +443,6 @@ function drawPlayfield(time = 0) {
     const right = serverX + serverWidth / 2;
     const isActive = selectedServer === index;
     const isHovered = hoveredServer === index;
-
     serverHitAreas[index] = {
       left: left - 8,
       right: right + 8,
@@ -460,7 +459,14 @@ function drawPlayfield(time = 0) {
     casing.addColorStop(0.52, "rgba(9, 20, 39, 0.98)");
     casing.addColorStop(1, "rgba(21, 22, 50, 0.98)");
     canvasContext.fillStyle = casing;
-    canvasContext.strokeStyle = isActive || isHovered ? server.accent : "rgba(111, 157, 218, 0.48)";
+    canvasContext.strokeStyle =
+      server.load >= 100
+        ? "#ff5f78"
+        : server.load >= 85
+          ? "#ffd166"
+          : isActive || isHovered
+            ? server.accent
+            : "rgba(111, 157, 218, 0.48)";
     canvasContext.lineWidth = isActive ? 2 : 1;
     canvasContext.fillRect(left, serverTop, serverWidth, serverHeight);
     canvasContext.strokeRect(left + 0.5, serverTop + 0.5, serverWidth - 1, serverHeight - 1);
@@ -506,14 +512,18 @@ function drawPlayfield(time = 0) {
     canvasContext.fillStyle = "#aebed9";
     canvasContext.font = '500 9px "DM Mono", monospace';
     canvasContext.fillText(`SERVER ${server.id}`, serverX, serverTop + serverHeight + 22);
-    canvasContext.fillStyle = server.accent;
+    const loadState =
+      server.load >= 100 ? "MAX" : server.load >= 85 ? "WARN" : "NORMAL";
+    const loadColor =
+      server.load >= 100 ? "#ff5f78" : server.load >= 85 ? "#ffd166" : "#57e6bf";
+    canvasContext.fillStyle = loadColor;
     canvasContext.font = '700 9px "DM Mono", monospace';
-    canvasContext.fillText(`${server.load}%  ${server.name}`, serverX, serverTop + serverHeight + 34);
+    canvasContext.fillText(`${server.load}%  ${server.name}  ${loadState}`, serverX, serverTop + serverHeight + 34);
 
     canvasContext.fillStyle = "rgba(4, 10, 24, 0.92)";
     canvasContext.fillRect(left - 2, serverTop + serverHeight + 38, serverWidth + 4, 4);
-    canvasContext.fillStyle = server.accent;
-    canvasContext.shadowColor = server.accent;
+    canvasContext.fillStyle = loadColor;
+    canvasContext.shadowColor = loadColor;
     canvasContext.shadowBlur = 5;
     canvasContext.fillRect(left - 2, serverTop + serverHeight + 38, (serverWidth + 4) * (server.load / 100), 4);
     canvasContext.restore();
@@ -612,6 +622,7 @@ startButton.addEventListener("click", () => {
   if (!reducedMotion.matches && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
   }
+  updateServerStatus();
   gameTitle.focus();
   liveMessage.textContent =
     "Game screen opened. Three server structures are online. Five workloads are moving smoothly toward available servers.";
@@ -760,9 +771,16 @@ gameCanvas.addEventListener("click", (event) => {
           `Assignment error: ${workload.value} is already assigned.`;
         return;
       }
+      if (server.load >= server.capacity) {
+        liveMessage.textContent =
+          `Overload warning: Server ${server.id}, ${server.name} is at 100 percent. Choose another available server.`;
+        updateSelectionFeedback();
+        drawPlayfield(performance.now());
+        return;
+      }
       if (server.load + workload.units > server.capacity) {
         liveMessage.textContent =
-          `Assignment error: Server ${server.id}, ${server.name} lacks enough capacity.`;
+          `Overload warning: ${workload.value} would exceed Server ${server.id}, ${server.name} capacity (${server.load + workload.units}% needed). Choose another server.`;
         updateSelectionFeedback();
         drawPlayfield(performance.now());
         return;
@@ -773,8 +791,14 @@ gameCanvas.addEventListener("click", (event) => {
       workload.assignmentStart = performance.now();
       selectedWorkload = -1;
       selectedServer = -1;
+      const state =
+        server.load >= 100
+          ? "MAXIMUM"
+          : server.load >= 85
+            ? "HIGH LOAD"
+            : "NORMAL";
       liveMessage.textContent =
-        `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is now ${server.load} percent.`;
+        `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is ${server.load} percent (${state}).`;
       updateServerStatus();
     } else {
       liveMessage.textContent =
@@ -792,7 +816,7 @@ gameCanvas.addEventListener("click", (event) => {
       return;
     }
     selectedWorkload = workloadIndex;
-    selectedServer = workloads[workloadIndex].destination;
+    selectedServer = -1;
     const workload = workloads[workloadIndex];
     liveMessage.textContent =
       `Workload ${workload.value} selected. Choose Server 01, Server 02, or Server 03.`;
