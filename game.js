@@ -15,6 +15,14 @@ const particles = Array.from({ length: 28 }, (_, index) => ({
   phase: index * 1.7,
 }));
 let animationFrameId = null;
+let hoveredServer = -1;
+let selectedServer = -1;
+const serverStructures = [
+  { id: "01", name: "EDGE", load: 38, accent: "#54dfff" },
+  { id: "02", name: "CORE", load: 62, accent: "#7f91ff" },
+  { id: "03", name: "BACKUP", load: 24, accent: "#b16cff" },
+];
+let serverHitAreas = [];
 
 function drawPlayfield(time = 0) {
   const bounds = gameCanvas.getBoundingClientRect();
@@ -210,43 +218,104 @@ function drawPlayfield(time = 0) {
 
   const hubX = width * 0.5;
   const hubY = height * 0.43;
-  const leftRackX = width * 0.13;
-  const rightRackX = width * 0.87;
-  const rackWidth = Math.max(34, Math.min(width * 0.14, 72));
-  const rackHeight = height * 0.42;
-  const rackTop = height * 0.19;
-  const leftAccent = "#54dfff";
-  const rightAccent = "#a879ff";
+  const serverPositions = [width * 0.24, width * 0.5, width * 0.76];
+  const serverWidth = Math.max(42, Math.min(width * 0.13, 78));
+  const serverHeight = height * 0.38;
+  const serverTop = height * 0.26;
+  serverHitAreas = [];
 
-  drawLink(hubX, hubY, leftRackX, hubY + height * 0.015, height * 0.29, 0, leftAccent);
-  drawLink(hubX, hubY, rightRackX, hubY + height * 0.015, height * 0.29, 7, rightAccent);
-  drawLink(hubX, hubY + height * 0.05, width * 0.34, height * 0.8575, height * 0.63, 13, leftAccent);
-  drawLink(hubX, hubY + height * 0.05, width * 0.66, height * 0.8575, height * 0.63, 20, rightAccent);
+  serverStructures.forEach((server, index) => {
+    const serverX = serverPositions[index];
+    const isActive = selectedServer === index;
+    const isHovered = hoveredServer === index;
+    drawLink(hubX, hubY + height * 0.05, serverX, serverTop + serverHeight * 0.82, height * 0.63, index * 7, server.accent);
+  });
 
-  drawRack(leftRackX, rackTop, rackWidth, rackHeight, leftAccent, 0);
-  drawRack(rightRackX, rackTop, rackWidth, rackHeight, rightAccent, 2);
+  serverStructures.forEach((server, index) => {
+    const serverX = serverPositions[index];
+    const left = serverX - serverWidth / 2;
+    const right = serverX + serverWidth / 2;
+    const isActive = selectedServer === index;
+    const isHovered = hoveredServer === index;
 
-  for (let index = 0; index < 2; index += 1) {
-    const serverX = width * (index === 0 ? 0.34 : 0.66);
-    const serverWidth = Math.max(28, Math.min(width * 0.09, 54));
-    const serverHeight = Math.max(18, height * 0.085);
-    const serverTop = height * 0.9 - serverHeight;
-    const accent = index === 0 ? leftAccent : rightAccent;
-    drawPlatform(serverX, height * 0.9, serverWidth * 1.6, accent);
-    canvasContext.fillStyle = "rgba(13, 29, 54, 0.96)";
-    canvasContext.strokeStyle = "rgba(114, 169, 227, 0.48)";
-    canvasContext.fillRect(serverX - serverWidth / 2, serverTop, serverWidth, serverHeight);
-    canvasContext.strokeRect(serverX - serverWidth / 2 + 0.5, serverTop + 0.5, serverWidth - 1, serverHeight - 1);
-    canvasContext.fillStyle = accent;
-    canvasContext.shadowColor = accent;
-    canvasContext.shadowBlur = 7;
-    canvasContext.fillRect(serverX - serverWidth * 0.32, serverTop + serverHeight * 0.35, serverWidth * 0.64, 1.5);
+    serverHitAreas[index] = {
+      left: left - 8,
+      right: right + 8,
+      top: serverTop - 12,
+      bottom: serverTop + serverHeight + 44,
+    };
+
+    canvasContext.save();
+    canvasContext.shadowColor = isActive || isHovered ? server.accent : "rgba(0, 0, 0, 0)";
+    canvasContext.shadowBlur = isActive || isHovered ? 18 : 0;
+
+    const casing = canvasContext.createLinearGradient(left, serverTop, right, serverTop + serverHeight);
+    casing.addColorStop(0, "rgba(19, 38, 68, 0.98)");
+    casing.addColorStop(0.52, "rgba(9, 20, 39, 0.98)");
+    casing.addColorStop(1, "rgba(21, 22, 50, 0.98)");
+    canvasContext.fillStyle = casing;
+    canvasContext.strokeStyle = isActive || isHovered ? server.accent : "rgba(111, 157, 218, 0.48)";
+    canvasContext.lineWidth = isActive ? 2 : 1;
+    canvasContext.fillRect(left, serverTop, serverWidth, serverHeight);
+    canvasContext.strokeRect(left + 0.5, serverTop + 0.5, serverWidth - 1, serverHeight - 1);
+    canvasContext.fillStyle = server.accent;
+    canvasContext.fillRect(left + 5, serverTop + 5, serverWidth - 10, 2);
     canvasContext.shadowBlur = 0;
-  }
+
+    const slotCount = 4;
+    const slotGap = Math.max(4, serverHeight * 0.035);
+    const slotHeight = (serverHeight * 0.78 - slotGap * 3) / slotCount;
+    for (let slot = 0; slot < slotCount; slot += 1) {
+      const slotTop = serverTop + serverHeight * 0.12 + slot * (slotHeight + slotGap);
+      canvasContext.fillStyle = "rgba(3, 10, 24, 0.84)";
+      canvasContext.fillRect(left + 10, slotTop, serverWidth - 20, slotHeight);
+      canvasContext.strokeStyle = "rgba(116, 156, 210, 0.24)";
+      canvasContext.strokeRect(left + 10.5, slotTop + 0.5, serverWidth - 21, slotHeight - 1);
+      canvasContext.fillStyle = "rgba(100, 146, 207, 0.38)";
+      for (let vent = 0; vent < 3; vent += 1) {
+        canvasContext.fillRect(left + 16 + vent * 4, slotTop + slotHeight * 0.42, 2, slotHeight * 0.28);
+      }
+      const led = 0.5 + Math.sin(time * 0.002 + index * 1.4 + slot) * 0.22;
+      canvasContext.fillStyle = `rgba(99, 231, 255, ${led})`;
+      canvasContext.shadowColor = server.accent;
+      canvasContext.shadowBlur = 5;
+      canvasContext.beginPath();
+      canvasContext.arc(right - 15, slotTop + slotHeight / 2, 1.5, 0, Math.PI * 2);
+      canvasContext.fill();
+      canvasContext.shadowBlur = 0;
+    }
+
+    canvasContext.fillStyle = "rgba(14, 25, 48, 0.96)";
+    canvasContext.strokeStyle = "rgba(113, 162, 225, 0.24)";
+    canvasContext.beginPath();
+    canvasContext.moveTo(left - 8, serverTop + serverHeight + 2);
+    canvasContext.lineTo(right + 8, serverTop + serverHeight + 2);
+    canvasContext.lineTo(right + 14, serverTop + serverHeight + 9);
+    canvasContext.lineTo(left - 14, serverTop + serverHeight + 9);
+    canvasContext.closePath();
+    canvasContext.fill();
+    canvasContext.stroke();
+
+    canvasContext.textAlign = "center";
+    canvasContext.fillStyle = "#aebed9";
+    canvasContext.font = '500 9px "DM Mono", monospace';
+    canvasContext.fillText(`SERVER ${server.id}`, serverX, serverTop + serverHeight + 22);
+    canvasContext.fillStyle = server.accent;
+    canvasContext.font = '700 9px "DM Mono", monospace';
+    canvasContext.fillText(`${server.load}%  ${server.name}`, serverX, serverTop + serverHeight + 34);
+
+    canvasContext.fillStyle = "rgba(4, 10, 24, 0.92)";
+    canvasContext.fillRect(left - 2, serverTop + serverHeight + 38, serverWidth + 4, 4);
+    canvasContext.fillStyle = server.accent;
+    canvasContext.shadowColor = server.accent;
+    canvasContext.shadowBlur = 5;
+    canvasContext.fillRect(left - 2, serverTop + serverHeight + 38, (serverWidth + 4) * (server.load / 100), 4);
+    canvasContext.restore();
+  });
 
   const radius = Math.min(width * 0.12, height * 0.18, 82);
   canvasContext.strokeStyle = "rgba(104, 195, 255, 0.42)";
-  canvasContext.shadowColor = leftAccent;
+  canvasContext.shadowColor = "#54dfff";
   canvasContext.shadowBlur = 12;
   canvasContext.beginPath();
   canvasContext.arc(hubX, hubY, radius, 0, Math.PI * 2);
@@ -257,18 +326,17 @@ function drawPlayfield(time = 0) {
   canvasContext.arc(hubX, hubY, radius * 0.7, 0, Math.PI * 2);
   canvasContext.stroke();
 
-  for (const [nodeX, nodeY, accent] of [
-    [leftRackX + rackWidth / 2, hubY + height * 0.015, leftAccent],
-    [rightRackX - rackWidth / 2, hubY + height * 0.015, rightAccent],
-  ]) {
-    canvasContext.fillStyle = accent;
-    canvasContext.shadowColor = accent;
+  serverStructures.forEach((server, index) => {
+    const nodeX = serverPositions[index];
+    const nodeY = serverTop + serverHeight * 0.82;
+    canvasContext.fillStyle = server.accent;
+    canvasContext.shadowColor = server.accent;
     canvasContext.shadowBlur = 9;
     canvasContext.beginPath();
     canvasContext.arc(nodeX, nodeY, 2.2, 0, Math.PI * 2);
     canvasContext.fill();
     canvasContext.shadowBlur = 0;
-  }
+  });
 
   canvasContext.fillStyle = "#69e6ff";
   canvasContext.shadowColor = "#69e6ff";
@@ -294,10 +362,10 @@ function drawPlayfield(time = 0) {
   canvasContext.shadowBlur = 8;
   canvasContext.fillStyle = "#b8c8e5";
   canvasContext.font = '500 10px "DM Mono", monospace';
-  canvasContext.fillText("AWAITING WORKLOAD STREAM", hubX, hubY + radius + 27);
+  canvasContext.fillText("THREE-SERVER CLUSTER ACTIVE", hubX, hubY - radius - 16);
   canvasContext.fillStyle = "#647492";
   canvasContext.font = '9px "DM Mono", monospace';
-  canvasContext.fillText("GAMEPLAY MODULE STANDING BY", hubX, hubY + radius + 44);
+  canvasContext.fillText("SELECT A SERVER TO INSPECT", hubX, hubY - radius - 3);
   canvasContext.shadowBlur = 0;
 }
 
@@ -326,7 +394,7 @@ startButton.addEventListener("click", () => {
   }
   gameTitle.focus();
   liveMessage.textContent =
-    "Game screen opened. Gameplay module is standing by; no gameplay is active.";
+    "Game screen opened. Three server structures are online and ready for inspection.";
 });
 
 restartButton.addEventListener("click", () => {
@@ -341,4 +409,54 @@ window.addEventListener("resize", () => {
   if (!gameScreen.hidden) {
     drawPlayfield(performance.now());
   }
+});
+
+function getCanvasPoint(event) {
+  const bounds = gameCanvas.getBoundingClientRect();
+  return {
+    x: event.clientX - bounds.left,
+    y: event.clientY - bounds.top,
+  };
+}
+
+gameCanvas.addEventListener("mousemove", (event) => {
+  const point = getCanvasPoint(event);
+  const nextHovered = serverHitAreas.findIndex(
+    (area) =>
+      point.x >= area.left &&
+      point.x <= area.right &&
+      point.y >= area.top &&
+      point.y <= area.bottom,
+  );
+  if (nextHovered !== hoveredServer) {
+    hoveredServer = nextHovered;
+    gameCanvas.style.cursor = nextHovered === -1 ? "default" : "pointer";
+    drawPlayfield(performance.now());
+  }
+});
+
+gameCanvas.addEventListener("mouseleave", () => {
+  if (hoveredServer !== -1) {
+    hoveredServer = -1;
+    gameCanvas.style.cursor = "default";
+    drawPlayfield(performance.now());
+  }
+});
+
+gameCanvas.addEventListener("click", (event) => {
+  const point = getCanvasPoint(event);
+  const index = serverHitAreas.findIndex(
+    (area) =>
+      point.x >= area.left &&
+      point.x <= area.right &&
+      point.y >= area.top &&
+      point.y <= area.bottom,
+  );
+  if (index === -1) {
+    return;
+  }
+  selectedServer = index;
+  const server = serverStructures[index];
+  liveMessage.textContent = `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
+  drawPlayfield(performance.now());
 });
