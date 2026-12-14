@@ -19,6 +19,10 @@ let hoveredServer = -1;
 let selectedServer = -1;
 let hoveredWorkload = -1;
 let selectedWorkload = -1;
+let score = 0;
+let elapsedSeconds = 0;
+let timerIntervalId = null;
+let levelFinished = false;
 const serverStructures = [
   { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff" },
   { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff" },
@@ -618,6 +622,22 @@ function stopPlayfieldAnimation() {
 startButton.addEventListener("click", () => {
   gameScreen.hidden = false;
   shell.classList.add("is-playing");
+  score = 0;
+  levelFinished = false;
+  serverStructures.forEach((server) => {
+    server.bonusAwarded = false;
+  });
+  workloads.forEach((workload) => {
+    workload.assigned = false;
+    workload.scoreAwarded = false;
+    workload.assignmentStart = 0;
+  });
+  const sessionStatus = document.querySelector(".game-screen__session");
+  if (sessionStatus) {
+    sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION ACTIVE';
+  }
+  updateHudScoreAndTimer();
+  startLevelTimer();
   drawPlayfield(0);
   if (!reducedMotion.matches && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
@@ -630,8 +650,12 @@ startButton.addEventListener("click", () => {
 
 restartButton.addEventListener("click", () => {
   stopPlayfieldAnimation();
+  stopLevelTimer();
   gameScreen.hidden = true;
   shell.classList.remove("is-playing");
+  score = 0;
+  elapsedSeconds = 0;
+  levelFinished = true;
   hoveredWorkload = -1;
   selectedWorkload = -1;
   hoveredServer = -1;
@@ -641,11 +665,17 @@ restartButton.addEventListener("click", () => {
   serverStructures[2].load = 24;
   workloads.forEach((workload, index) => {
     workload.assigned = false;
+    workload.scoreAwarded = false;
     workload.assignmentStart = 0;
     workload.destination = [0, 1, 2, 0, 2][index];
   });
   updateSelectionFeedback();
   updateServerStatus();
+  updateHudScoreAndTimer();
+  const sessionStatus = document.querySelector(".game-screen__session");
+  if (sessionStatus) {
+    sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION READY';
+  }
   startButton.focus();
   liveMessage.textContent = "Returned to the Cloud Balancer start screen.";
 });
@@ -684,6 +714,48 @@ function updateSelectionFeedback() {
   }
 }
 
+function formatElapsedTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateHudScoreAndTimer() {
+  const scoreValue = document.querySelector(
+    ".hud__item:nth-child(2) .hud__value",
+  );
+  const timerValue = document.querySelector(
+    ".hud__item:nth-child(3) .hud__value",
+  );
+  if (scoreValue) {
+    scoreValue.textContent = String(score).padStart(6, "0");
+  }
+  if (timerValue) {
+    timerValue.textContent = formatElapsedTime(elapsedSeconds);
+  }
+}
+
+function startLevelTimer() {
+  stopLevelTimer();
+  elapsedSeconds = 0;
+  levelFinished = false;
+  updateHudScoreAndTimer();
+  timerIntervalId = window.setInterval(() => {
+    if (levelFinished) {
+      return;
+    }
+    elapsedSeconds += 1;
+    updateHudScoreAndTimer();
+  }, 1000);
+}
+
+function stopLevelTimer() {
+  if (timerIntervalId !== null) {
+    window.clearInterval(timerIntervalId);
+    timerIntervalId = null;
+  }
+}
+
 function updateServerStatus() {
   const statusValue = document.querySelector(".hud__item--server .hud__value");
   const topStatus = document.querySelector(".topbar__status strong");
@@ -704,6 +776,57 @@ function updateServerStatus() {
     dot.style.background =
       overloaded ? "#ff6b7a" : warning ? "#ffc66b" : "#57e6bf";
   }
+}
+
+function getBalancedBonus() {
+  const loads = serverStructures.map((server) => server.load);
+  const spread = Math.max(...loads) - Math.min(...loads);
+  return spread <= 15 ? 250 : 0;
+}
+
+function checkLevelOutcome() {
+  const remaining = workloads.filter((workload) => !workload.assigned);
+  if (remaining.length === 0) {
+    levelFinished = true;
+    stopLevelTimer();
+    const balanceBonus = getBalancedBonus();
+    const speedBonus = Math.max(0, 300 - elapsedSeconds * 2);
+    const completionBonus = balanceBonus + speedBonus;
+    if (completionBonus > 0) {
+      score += completionBonus;
+    }
+    updateHudScoreAndTimer();
+    const sessionStatus = document.querySelector(".game-screen__session");
+    if (sessionStatus) {
+      sessionStatus.innerHTML =
+        '<i class="tiny-dot"></i> LEVEL COMPLETE';
+    }
+    liveMessage.textContent =
+      `Level complete. All workloads assigned with ${completionBonus} bonus points.`;
+    updateSelectionFeedback();
+    return true;
+  }
+
+  const canContinue = remaining.some((workload) =>
+    serverStructures.some(
+      (server) =>
+        server.load < server.capacity &&
+        server.load + workload.units <= server.capacity,
+    ),
+  );
+  if (!canContinue) {
+    levelFinished = true;
+    stopLevelTimer();
+    updateHudScoreAndTimer();
+    const sessionStatus = document.querySelector(".game-screen__session");
+    if (sessionStatus) {
+      sessionStatus.innerHTML =
+        '<i class="tiny-dot"></i> LEVEL FAILED';
+    }
+    liveMessage.textContent =
+      "Level failed. No server has enough remaining capacity. Restart to try again.";
+  }
+  return false;
 }
 
 gameCanvas.addEventListener("pointermove", (event) => {
@@ -797,9 +920,15 @@ gameCanvas.addEventListener("click", (event) => {
           : server.load >= 85
             ? "HIGH LOAD"
             : "NORMAL";
+      if (!workload.scoreAwarded) {
+        workload.scoreAwarded = true;
+        score += 100 + workload.units * 5;
+      }
+      updateHudScoreAndTimer();
       liveMessage.textContent =
         `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is ${server.load} percent (${state}).`;
       updateServerStatus();
+      checkLevelOutcome();
     } else {
       liveMessage.textContent =
         `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
