@@ -54,56 +54,18 @@
             Keep the cloud in equilibrium. Route traffic, steady your
             infrastructure, and stay ahead of the next surge.
           </p>
-          <button class="start-button" id="start-button" type="button">
-            <span class="start-button__icon" aria-hidden="true">▶</span>
-            <span id="button-label">START GAME</span>
-            <span class="start-button__arrow" aria-hidden="true">↗</span>
-          </button>
-          <details class="level-select" id="level-select">
-            <summary id="level-select-summary">LEVEL SELECT · 02–05 LOCKED</summary>
-            <div class="level-select__options">
-              <button class="level-select__option" id="level-one-select" type="button">
-                LEVEL 01 · BASIC — PLAY
-              </button>
-              <button
-                class="level-select__option"
-                id="level-two-select"
-                type="button"
-                disabled
-                aria-label="Level 2 locked. Complete Level 1 to unlock."
-              >
-                LEVEL 02 · ADVANCED — LOCKED
-              </button>
-              <button
-                class="level-select__option"
-                id="level-three-select"
-                type="button"
-                disabled
-                aria-label="Level 3 locked. Complete Level 2 to unlock."
-              >
-                LEVEL 03 · DYNAMIC — LOCKED
-              </button>
-              <button
-                class="level-select__option"
-                id="level-four-select"
-                type="button"
-                disabled
-                aria-label="Level 4 locked. Complete Level 3 to unlock."
-              >
-                LEVEL 04 · TIME CHALLENGE — LOCKED
-              </button>
-              <button
-                class="level-select__option"
-                id="level-five-select"
-                type="button"
-                disabled
-                aria-label="Level 5 locked. Complete Level 4 to unlock."
-              >
-                LEVEL 05 · FINAL MASTER — LOCKED
-              </button>
-            </div>
-            <p class="level-select__hint" id="level-select-hint">Complete each level in order to unlock the next challenge (01 → 05).</p>
-          </details>
+          <div class="hero__actions">
+            <button class="start-button" id="start-button" type="button">
+              <span class="start-button__icon" aria-hidden="true">▶</span>
+              <span id="button-label">START GAME</span>
+              <span class="start-button__arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="level-select-trigger" id="open-level-select-button" type="button">
+              <span class="level-select-trigger__label">LEVEL SELECT</span>
+              <span class="level-select-trigger__meta" id="level-select-summary">1/5 UNLOCKED</span>
+            </button>
+          </div>
+          <p class="level-select__hint" id="level-select-hint">Level 1 is unlocked. Complete each level to unlock the next challenge.</p>
           <p class="hero__hint"><span>↵</span> PRESS TO INITIALIZE</p>
         </div>
 
@@ -171,6 +133,167 @@
           <span>CB</span>
           <i></i>
           <span>SYS.001</span>
+        </div>
+      </section>
+
+      <section class="level-screen" id="level-select-screen" aria-labelledby="level-select-title" hidden>
+        <div class="level-screen__header">
+          <div>
+            <p class="eyebrow"><span>01</span> &nbsp; MISSION MATRIX</p>
+            <h2 id="level-select-title" tabindex="-1">LEVEL <span>SELECT</span></h2>
+            <p class="level-screen__subtitle" id="level-screen-progress">
+              1 OF 5 LEVELS UNLOCKED · 0 / 15 ★ EARNED
+            </p>
+          </div>
+          <div class="level-screen__nav">
+            <button class="restart-button level-screen__nav-btn" id="level-select-back-button" type="button">
+              ← BACK TO HOME
+            </button>
+            <button class="restart-button level-screen__nav-btn" id="reset-progress-button" type="button">
+              RESET PROGRESS
+            </button>
+          </div>
+        </div>
+
+        <div class="level-grid" id="level-grid">
+          <article class="level-card" data-level="1">
+            <div class="level-card__top">
+              <span class="level-card__number">LEVEL 01</span>
+              <span class="level-card__difficulty level-card__difficulty--basic">BASIC</span>
+            </div>
+            <div class="level-card__status-row">
+              <span class="level-card__status" id="level-status-1">UNLOCKED</span>
+              <span class="level-card__stars" id="level-stars-1" aria-label="0 of 3 completion stars">☆☆☆</span>
+            </div>
+            <h3 class="level-card__title">Source Routing</h3>
+            <p class="level-card__desc">
+              Route five incoming workloads to their designated servers and keep every node at or below 100% capacity.
+            </p>
+            <p class="level-card__meta" id="level-meta-1">Ready for deployment</p>
+            <button class="level-card__action" id="level-one-select" type="button">
+              PLAY LEVEL 01
+            </button>
+          </article>
+
+          <article class="level-card is-locked" data-level="2">
+            <div class="level-card__top">
+              <span class="level-card__number">LEVEL 02</span>
+              <span class="level-card__difficulty level-card__difficulty--advanced">ADVANCED</span>
+            </div>
+            <div class="level-card__status-row">
+              <span class="level-card__status" id="level-status-2">
+                <svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z" />
+                </svg>
+                LOCKED
+              </span>
+              <span class="level-card__stars" id="level-stars-2" aria-label="0 of 3 completion stars">☆☆☆</span>
+            </div>
+            <h3 class="level-card__title">Advanced Balancing</h3>
+            <p class="level-card__desc">
+              Distribute five heavy workloads with distinct capacity impacts across all three servers without overload.
+            </p>
+            <p class="level-card__meta" id="level-meta-2">Complete Level 01 to unlock</p>
+            <button
+              class="level-card__action"
+              id="level-two-select"
+              type="button"
+              disabled
+              aria-label="Level 2 locked. Complete Level 1 to unlock."
+            >
+              LOCKED
+            </button>
+          </article>
+
+          <article class="level-card is-locked" data-level="3">
+            <div class="level-card__top">
+              <span class="level-card__number">LEVEL 03</span>
+              <span class="level-card__difficulty level-card__difficulty--dynamic">DYNAMIC</span>
+            </div>
+            <div class="level-card__status-row">
+              <span class="level-card__status" id="level-status-3">
+                <svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z" />
+                </svg>
+                LOCKED
+              </span>
+              <span class="level-card__stars" id="level-stars-3" aria-label="0 of 3 completion stars">☆☆☆</span>
+            </div>
+            <h3 class="level-card__title">Dynamic Surge Waves</h3>
+            <p class="level-card__desc">
+              Route six dynamic packets across three shifting waves with changing arrival arcs and tighter headroom.
+            </p>
+            <p class="level-card__meta" id="level-meta-3">Complete Level 02 to unlock</p>
+            <button
+              class="level-card__action"
+              id="level-three-select"
+              type="button"
+              disabled
+              aria-label="Level 3 locked. Complete Level 2 to unlock."
+            >
+              LOCKED
+            </button>
+          </article>
+
+          <article class="level-card is-locked" data-level="4">
+            <div class="level-card__top">
+              <span class="level-card__number">LEVEL 04</span>
+              <span class="level-card__difficulty level-card__difficulty--time">TIME TRIAL</span>
+            </div>
+            <div class="level-card__status-row">
+              <span class="level-card__status" id="level-status-4">
+                <svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z" />
+                </svg>
+                LOCKED
+              </span>
+              <span class="level-card__stars" id="level-stars-4" aria-label="0 of 3 completion stars">☆☆☆</span>
+            </div>
+            <h3 class="level-card__title">Time Challenge</h3>
+            <p class="level-card__desc">
+              Beat the 45-second countdown while distributing six high-speed workloads and watching high-load warnings.
+            </p>
+            <p class="level-card__meta" id="level-meta-4">Complete Level 03 to unlock</p>
+            <button
+              class="level-card__action"
+              id="level-four-select"
+              type="button"
+              disabled
+              aria-label="Level 4 locked. Complete Level 3 to unlock."
+            >
+              LOCKED
+            </button>
+          </article>
+
+          <article class="level-card is-locked" data-level="5">
+            <div class="level-card__top">
+              <span class="level-card__number">LEVEL 05</span>
+              <span class="level-card__difficulty level-card__difficulty--master">MASTER</span>
+            </div>
+            <div class="level-card__status-row">
+              <span class="level-card__status" id="level-status-5">
+                <svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z" />
+                </svg>
+                LOCKED
+              </span>
+              <span class="level-card__stars" id="level-stars-5" aria-label="0 of 3 completion stars">☆☆☆</span>
+            </div>
+            <h3 class="level-card__title">Final Master Challenge</h3>
+            <p class="level-card__desc">
+              Balance seven dynamic payloads across three overdrive waves before the 50-second countdown expires.
+            </p>
+            <p class="level-card__meta" id="level-meta-5">Complete Level 04 to unlock</p>
+            <button
+              class="level-card__action"
+              id="level-five-select"
+              type="button"
+              disabled
+              aria-label="Level 5 locked. Complete Level 4 to unlock."
+            >
+              LOCKED
+            </button>
+          </article>
         </div>
       </section>
 
@@ -275,6 +398,7 @@
               <button class="start-button level-overlay__button" id="finish-game-button" type="button" hidden>FINISH GAME <span aria-hidden="true">✦</span></button>
               <button class="restart-button" id="retry-level-button" type="button" hidden>RETRY LEVEL</button>
               <button class="restart-button" id="replay-level-button" type="button" hidden>PLAY LEVEL 1 AGAIN</button>
+              <button class="restart-button" id="overlay-level-select-button" type="button">LEVEL SELECT</button>
               <button class="restart-button" id="return-home-button" type="button">BACK TO HOME</button>
             </div>
           </div>

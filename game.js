@@ -12,6 +12,7 @@ const finishGameButton = document.querySelector("#finish-game-button");
 const victoryCelebration = document.querySelector("#victory-celebration");
 const retryLevelButton = document.querySelector("#retry-level-button");
 const replayLevelButton = document.querySelector("#replay-level-button");
+const overlayLevelSelectButton = document.querySelector("#overlay-level-select-button");
 const returnHomeButton = document.querySelector("#return-home-button");
 const stageGuide = document.querySelector("#stage-guide");
 const challengeTitle = document.querySelector("#challenge-guide-title");
@@ -26,7 +27,12 @@ const levelFourSelectButton = document.querySelector("#level-four-select");
 const levelFiveSelectButton = document.querySelector("#level-five-select");
 const levelSelectHint = document.querySelector("#level-select-hint");
 const levelSelectSummary = document.querySelector("#level-select-summary");
-const levelSelect = document.querySelector("#level-select");
+const openLevelSelectButton = document.querySelector("#open-level-select-button");
+const levelSelectScreen = document.querySelector("#level-select-screen");
+const levelSelectTitle = document.querySelector("#level-select-title");
+const levelScreenProgress = document.querySelector("#level-screen-progress");
+const levelSelectBackButton = document.querySelector("#level-select-back-button");
+const resetProgressButton = document.querySelector("#reset-progress-button");
 const gameCanvas = document.querySelector("#game-canvas");
 const canvasContext = gameCanvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -54,8 +60,85 @@ let levelTwoUnlocked = false;
 let levelThreeUnlocked = false;
 let levelFourUnlocked = false;
 let levelFiveUnlocked = false;
+const PROGRESS_STORAGE_KEY = "cloudBalancerProgress_v1";
+const levelStars = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+const levelBestScores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 const levelFourTimeLimit = 45;
 const levelFiveTimeLimit = 50;
+
+function getTimeLimitForLevel(level) {
+  if (level === 4) return levelFourTimeLimit;
+  if (level === 5) return levelFiveTimeLimit;
+  return 0;
+}
+
+function syncUnlockedFlags(unlockedLevel) {
+  levelTwoUnlocked = unlockedLevel >= 2;
+  levelThreeUnlocked = unlockedLevel >= 3;
+  levelFourUnlocked = unlockedLevel >= 4;
+  levelFiveUnlocked = unlockedLevel >= 5;
+}
+
+function getUnlockedLevelCount() {
+  if (levelFiveUnlocked) return 5;
+  if (levelFourUnlocked) return 4;
+  if (levelThreeUnlocked) return 3;
+  if (levelTwoUnlocked) return 2;
+  return 1;
+}
+
+function loadProgress() {
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) {
+      syncUnlockedFlags(1);
+      return;
+    }
+    const parsed = JSON.parse(raw);
+    const unlocked = Math.min(5, Math.max(1, Number(parsed?.unlockedLevel) || 1));
+    syncUnlockedFlags(unlocked);
+    for (let lvl = 1; lvl <= 5; lvl += 1) {
+      const stars = Number(parsed?.stars?.[lvl]);
+      const best = Number(parsed?.bestScores?.[lvl]);
+      levelStars[lvl] = Number.isFinite(stars) ? Math.min(3, Math.max(0, Math.floor(stars))) : 0;
+      levelBestScores[lvl] = Number.isFinite(best) && best > 0 ? Math.floor(best) : 0;
+    }
+  } catch {
+    syncUnlockedFlags(1);
+  }
+}
+
+function saveProgress() {
+  try {
+    window.localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        unlockedLevel: getUnlockedLevelCount(),
+        stars: levelStars,
+        bestScores: levelBestScores,
+      }),
+    );
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+function resetSavedProgress() {
+  for (let lvl = 1; lvl <= 5; lvl += 1) {
+    levelStars[lvl] = 0;
+    levelBestScores[lvl] = 0;
+  }
+  syncUnlockedFlags(1);
+  try {
+    window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+  updateLevelSelectLock();
+  liveMessage.textContent = "Saved level progress cleared. Level 1 is unlocked.";
+}
+
+loadProgress();
 const levelOneStages = [
   {
     name: "STAGE 1 / SOURCE ROUTING",
@@ -901,89 +984,161 @@ function stopPlayfieldAnimation() {
   }
 }
 
+const LOCK_ICON_SVG =
+  '<svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z" /></svg>';
+
 function updateLevelSelectLock() {
-  if (levelTwoSelectButton) {
-    levelTwoSelectButton.disabled = !levelTwoUnlocked;
-    levelTwoSelectButton.textContent = levelTwoUnlocked
-      ? "LEVEL 02 · ADVANCED — UNLOCKED"
-      : "LEVEL 02 · ADVANCED — LOCKED";
-    levelTwoSelectButton.setAttribute(
-      "aria-label",
-      levelTwoUnlocked
-        ? "Start Level 2 Advanced Balancing Challenge"
-        : "Level 2 locked. Complete Level 1 to unlock.",
-    );
+  const unlockMap = {
+    1: true,
+    2: levelTwoUnlocked,
+    3: levelThreeUnlocked,
+    4: levelFourUnlocked,
+    5: levelFiveUnlocked,
+  };
+  const selectButtons = {
+    1: levelOneSelectButton,
+    2: levelTwoSelectButton,
+    3: levelThreeSelectButton,
+    4: levelFourSelectButton,
+    5: levelFiveSelectButton,
+  };
+  const levelNames = {
+    1: "Level 1 Basic",
+    2: "Level 2 Advanced Balancing",
+    3: "Level 3 Dynamic Workload",
+    4: "Level 4 Time Challenge",
+    5: "Level 5 Final Master",
+  };
+  let totalStars = 0;
+
+  for (let level = 1; level <= 5; level += 1) {
+    const unlocked = unlockMap[level];
+    const stars = levelStars[level] || 0;
+    const completed = stars > 0;
+    totalStars += stars;
+    const card = document.querySelector(`.level-card[data-level="${level}"]`);
+    const statusEl = document.querySelector(`#level-status-${level}`);
+    const starsEl = document.querySelector(`#level-stars-${level}`);
+    const metaEl = document.querySelector(`#level-meta-${level}`);
+    const btn = selectButtons[level];
+
+    if (card) {
+      card.classList.toggle("is-locked", !unlocked);
+      card.classList.toggle("is-completed", completed);
+    }
+    if (statusEl) {
+      statusEl.innerHTML = !unlocked
+        ? `${LOCK_ICON_SVG} LOCKED`
+        : completed
+          ? "COMPLETED"
+          : "UNLOCKED";
+    }
+    if (starsEl) {
+      starsEl.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+      starsEl.classList.toggle("has-stars", stars > 0);
+      starsEl.setAttribute("aria-label", `${stars} of 3 completion stars`);
+    }
+    if (metaEl) {
+      metaEl.textContent = !unlocked
+        ? `Complete Level ${String(level - 1).padStart(2, "0")} to unlock`
+        : completed
+          ? `Best: ${String(levelBestScores[level]).padStart(6, "0")} · ${stars}/3 ★`
+          : "Ready for deployment";
+    }
+    if (btn) {
+      btn.disabled = !unlocked;
+      btn.textContent = !unlocked
+        ? "LOCKED"
+        : completed
+          ? `REPLAY LEVEL ${String(level).padStart(2, "0")}`
+          : `PLAY LEVEL ${String(level).padStart(2, "0")}`;
+      btn.setAttribute(
+        "aria-label",
+        unlocked
+          ? `${completed ? "Replay" : "Start"} ${levelNames[level]} Challenge`
+          : `Level ${level} locked. Complete Level ${level - 1} to unlock.`,
+      );
+    }
   }
-  if (levelThreeSelectButton) {
-    levelThreeSelectButton.disabled = !levelThreeUnlocked;
-    levelThreeSelectButton.textContent = levelThreeUnlocked
-      ? "LEVEL 03 · DYNAMIC — UNLOCKED"
-      : "LEVEL 03 · DYNAMIC — LOCKED";
-    levelThreeSelectButton.setAttribute(
-      "aria-label",
-      levelThreeUnlocked
-        ? "Start Level 3 Dynamic Workload Challenge"
-        : "Level 3 locked. Complete Level 2 to unlock.",
-    );
-  }
-  if (levelFourSelectButton) {
-    levelFourSelectButton.disabled = !levelFourUnlocked;
-    levelFourSelectButton.textContent = levelFourUnlocked
-      ? "LEVEL 04 · TIME CHALLENGE — UNLOCKED"
-      : "LEVEL 04 · TIME CHALLENGE — LOCKED";
-    levelFourSelectButton.setAttribute(
-      "aria-label",
-      levelFourUnlocked
-        ? "Start Level 4 Time Challenge"
-        : "Level 4 locked. Complete Level 3 to unlock.",
-    );
-  }
+
+  const unlockedCount = getUnlockedLevelCount();
   if (levelSelectSummary) {
-    levelSelectSummary.textContent = levelFourUnlocked
-      ? "LEVEL SELECT · ALL UNLOCKED"
-      : levelThreeUnlocked
-        ? "LEVEL SELECT · 03 UNLOCKED"
-        : levelTwoUnlocked
-          ? "LEVEL SELECT · 02 UNLOCKED"
-          : "LEVEL SELECT · 02–04 LOCKED";
+    levelSelectSummary.textContent = `${unlockedCount}/5 UNLOCKED`;
+  }
+  if (levelScreenProgress) {
+    levelScreenProgress.textContent =
+      `${unlockedCount} OF 5 LEVELS UNLOCKED · ${totalStars} / 15 ★ EARNED`;
   }
   if (levelSelectHint) {
-    levelSelectHint.textContent = levelFourUnlocked
-      ? "All four levels unlocked. Select any challenge to play."
-      : levelThreeUnlocked
-        ? "Level 3 unlocked. Complete Level 3 to unlock the Level 4 Time Challenge."
-        : levelTwoUnlocked
-          ? "Level 2 unlocked. Complete Level 2 to unlock Level 3."
-          : "Complete each level in order to unlock the next challenge (01 → 04).";
+    levelSelectHint.textContent = levelFiveUnlocked
+      ? "All 5 levels unlocked! Open Level Select to replay any challenge or chase 3★."
+      : `Level ${unlockedCount} is unlocked (${unlockedCount}/5). Complete Level ${unlockedCount} to unlock Level ${unlockedCount + 1}.`;
+  }
+}
+
+function openLevelSelectScreen() {
+  stopPlayfieldAnimation();
+  stopLevelTimer();
+  levelFinished = true;
+  if (levelOverlay) {
+    levelOverlay.hidden = true;
+    levelOverlay.dataset.state = "";
+  }
+  gameScreen.hidden = true;
+  shell.classList.remove("is-playing");
+  shell.classList.add("is-selecting");
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = false;
+  }
+  updateLevelSelectLock();
+  if (levelSelectTitle) {
+    levelSelectTitle.focus();
+  }
+  liveMessage.textContent = `Level selection screen opened. ${getUnlockedLevelCount()} of 5 levels unlocked.`;
+}
+
+function closeLevelSelectScreen() {
+  shell.classList.remove("is-selecting");
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = true;
+  }
+  if (openLevelSelectButton) {
+    openLevelSelectButton.focus();
   }
 }
 
 function resetLevelState(level) {
   currentLevel = level;
   currentStages =
-    level === 4
-      ? levelFourStages
-      : level === 3
-        ? levelThreeStages
-        : level === 2
-          ? levelTwoStages
-          : levelOneStages;
+    level === 5
+      ? levelFiveStages
+      : level === 4
+        ? levelFourStages
+        : level === 3
+          ? levelThreeStages
+          : level === 2
+            ? levelTwoStages
+            : levelOneStages;
   const startingLoads =
-    level === 4
-      ? levelFourStartingLoads
-      : level === 3
-        ? levelThreeStartingLoads
-        : level === 2
-          ? levelTwoStartingLoads
-          : levelOneStartingLoads;
+    level === 5
+      ? levelFiveStartingLoads
+      : level === 4
+        ? levelFourStartingLoads
+        : level === 3
+          ? levelThreeStartingLoads
+          : level === 2
+            ? levelTwoStartingLoads
+            : levelOneStartingLoads;
   const workloadConfig =
-    level === 4
-      ? levelFourWorkloadConfig
-      : level === 3
-        ? levelThreeWorkloadConfig
-        : level === 2
-          ? levelTwoWorkloadConfig
-          : levelOneWorkloadConfig;
+    level === 5
+      ? levelFiveWorkloadConfig
+      : level === 4
+        ? levelFourWorkloadConfig
+        : level === 3
+          ? levelThreeWorkloadConfig
+          : level === 2
+            ? levelTwoWorkloadConfig
+            : levelOneWorkloadConfig;
   const now = performance.now();
   score = 0;
   elapsedSeconds = 0;
@@ -1025,14 +1180,16 @@ function resetLevelState(level) {
     levelOverlay.hidden = true;
     levelOverlay.dataset.state = "";
   }
+  if (victoryCelebration) victoryCelebration.hidden = true;
   if (nextLevelButton) nextLevelButton.hidden = false;
+  if (finishGameButton) finishGameButton.hidden = true;
   if (retryLevelButton) retryLevelButton.hidden = true;
   if (replayLevelButton) replayLevelButton.hidden = true;
   if (levelValue) levelValue.textContent = String(level).padStart(2, "0");
   if (challengeTitle) challengeTitle.textContent = `LEVEL ${level} BRIEFING`;
   if (levelOverlayEyebrow) {
     levelOverlayEyebrow.innerHTML =
-      `<span>LEVEL ${level}</span> &nbsp; ${level === 4 ? "TIME CHALLENGE" : level === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
+      `<span>LEVEL ${level}</span> &nbsp; ${level === 5 ? "FINAL MASTER" : level === 4 ? "TIME CHALLENGE" : level === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
   }
   if (replayLevelButton) {
     replayLevelButton.textContent = `PLAY LEVEL ${level} AGAIN`;
@@ -1056,9 +1213,14 @@ function beginLevel(level) {
     liveMessage.textContent = "Complete Level 3 to unlock Level 4.";
     return;
   }
+  if (level === 5 && !levelFiveUnlocked) {
+    liveMessage.textContent = "Complete Level 4 to unlock Level 5.";
+    return;
+  }
   resetLevelState(level);
-  if (levelSelect) {
-    levelSelect.open = false;
+  shell.classList.remove("is-selecting");
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = true;
   }
   gameScreen.hidden = false;
   shell.classList.add("is-playing");
@@ -1079,7 +1241,9 @@ function beginLevel(level) {
       ? "Level 2 started. Stage 1 of 2: distribute 1.2 MB (+32%), 640 KB (+25%), and 8.5 MB (+24%) across the three servers without exceeding 100% capacity."
       : level === 3
         ? "Level 3 started. Wave 1 of 3: route dynamic packets 3.6 MB (+28%) and 920 KB (+22%) across the three servers without exceeding 100% capacity."
-        : `Level 4 Time Challenge started! You have ${levelFourTimeLimit} seconds to distribute all six rapid workloads across the three servers without exceeding 100% capacity.`;
+        : level === 4
+          ? `Level 4 Time Challenge started! You have ${levelFourTimeLimit} seconds to distribute all six rapid workloads across the three servers without exceeding 100% capacity.`
+          : `Level 5 Final Master Challenge started! You have ${levelFiveTimeLimit} seconds to balance seven shifting workloads across three overdrive waves.`;
 }
 
 function beginLevelOne() {
@@ -1098,15 +1262,25 @@ function beginLevelFour() {
   beginLevel(4);
 }
 
+function beginLevelFive() {
+  beginLevel(5);
+}
+
 startButton.addEventListener("click", beginLevelOne);
-levelOneSelectButton.addEventListener("click", beginLevelOne);
-levelTwoSelectButton.addEventListener("click", beginLevelTwo);
-if (levelThreeSelectButton) {
-  levelThreeSelectButton.addEventListener("click", beginLevelThree);
+if (openLevelSelectButton) {
+  openLevelSelectButton.addEventListener("click", openLevelSelectScreen);
 }
-if (levelFourSelectButton) {
-  levelFourSelectButton.addEventListener("click", beginLevelFour);
+if (levelSelectBackButton) {
+  levelSelectBackButton.addEventListener("click", closeLevelSelectScreen);
 }
+if (resetProgressButton) {
+  resetProgressButton.addEventListener("click", resetSavedProgress);
+}
+if (levelOneSelectButton) levelOneSelectButton.addEventListener("click", beginLevelOne);
+if (levelTwoSelectButton) levelTwoSelectButton.addEventListener("click", beginLevelTwo);
+if (levelThreeSelectButton) levelThreeSelectButton.addEventListener("click", beginLevelThree);
+if (levelFourSelectButton) levelFourSelectButton.addEventListener("click", beginLevelFour);
+if (levelFiveSelectButton) levelFiveSelectButton.addEventListener("click", beginLevelFive);
 updateLevelSelectLock();
 
 restartButton.addEventListener("click", () => {
@@ -1114,7 +1288,10 @@ restartButton.addEventListener("click", () => {
   stopLevelTimer();
   resetLevelState(currentLevel);
   gameScreen.hidden = true;
-  shell.classList.remove("is-playing");
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = true;
+  }
+  shell.classList.remove("is-playing", "is-selecting");
   levelFinished = true;
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
@@ -1165,7 +1342,7 @@ function updateSelectionFeedback() {
     const remaining = stage
       ? stage.workloadIndices.filter((index) => !workloads[index].assigned).length
       : 0;
-    const phaseLabel = currentLevel === 3 ? "WAVE" : "STAGE";
+    const phaseLabel = currentLevel === 3 || currentLevel === 5 ? "WAVE" : "STAGE";
     packetStatus.innerHTML =
       `${phaseLabel} ${currentStageIndex + 1} · ${remaining} PACKETS LEFT ` +
       '<i class="playfield__signal"></i>';
@@ -1186,7 +1363,9 @@ function renderStageGuide() {
           ? "<p>Level 2: all five advanced workloads are correctly routed. Every server remains at or below 100% capacity.</p>"
           : currentLevel === 3
             ? "<p>Level 3: all six dynamic workloads were balanced across all three waves without server overload.</p>"
-            : "<p>Level 4: all six high-speed workloads were balanced before the countdown expired.</p>");
+            : currentLevel === 4
+              ? "<p>Level 4: all six high-speed workloads were balanced before the countdown expired.</p>"
+              : "<p>Level 5 Final Master: all seven dynamic workloads were mastered before the countdown expired.</p>");
     return;
   }
   const tasks = stage.workloadIndices
@@ -1201,11 +1380,13 @@ function renderStageGuide() {
           ? `Requires +${workload.units}% load · Any server ≤ ${server.capacity}%`
           : currentLevel === 3
             ? `Requires +${workload.units}% load · Dynamic arrival ≤ ${server.capacity}%`
-            : `Requires +${workload.units}% load · Beat timer & ≤ ${server.capacity}%`;
+            : currentLevel === 4
+              ? `Requires +${workload.units}% load · Beat timer & ≤ ${server.capacity}%`
+              : `Requires +${workload.units}% load · Shifting wave & ≤ ${server.capacity}%`;
       return `<li class="${state}"><span>${check}</span><strong>${workload.value} (+${workload.units}%)</strong><small>${route}</small></li>`;
     })
     .join("");
-  const phasePrefix = currentLevel === 3 ? "WAVE" : "STAGE";
+  const phasePrefix = currentLevel === 3 || currentLevel === 5 ? "WAVE" : "STAGE";
   stageGuide.innerHTML =
     `<p class="challenge-guide__eyebrow">${phasePrefix} ${currentStageIndex + 1} OF ${currentStages.length} · ${stage.name}</p>` +
     `<p>${stage.instruction}</p>` +
@@ -1215,7 +1396,9 @@ function renderStageGuide() {
         ? '<p class="challenge-guide__steps">1. Tap a packet. 2. Choose a server with enough headroom.</p>'
         : currentLevel === 3
           ? '<p class="challenge-guide__steps">1. Tap a shifting packet. 2. Route to a server with enough headroom.</p>'
-          : '<p class="challenge-guide__steps">1. Tap a rapid packet. 2. Balance across servers before 00:00.</p>') +
+          : currentLevel === 4
+            ? '<p class="challenge-guide__steps">1. Tap a rapid packet. 2. Balance across servers before 00:00.</p>'
+            : '<p class="challenge-guide__steps">1. Tap each shifting payload. 2. Balance all waves before 00:00.</p>') +
     `<ol class="challenge-guide__tasks">${tasks}</ol>` +
     (currentLevel === 1
       ? '<p class="challenge-guide__limit">Capacity limit: 100% per server. Wrong targets do not receive the workload.</p>'
@@ -1223,7 +1406,9 @@ function renderStageGuide() {
         ? '<p class="challenge-guide__limit">Use all three servers. Stay at or below 100% capacity; an overload attempt fails the challenge.</p>'
         : currentLevel === 3
           ? '<p class="challenge-guide__limit">Waves shift speed and arrival paths. Stay at or below 100% capacity across all three servers.</p>'
-          : '<p class="challenge-guide__limit">Countdown: 45s. Earn extra bonus points for balanced load (spread ≤ 15%) and remaining time.</p>');
+          : currentLevel === 4
+            ? '<p class="challenge-guide__limit">Countdown: 45s. Earn extra bonus points for balanced load (spread ≤ 15%) and remaining time.</p>'
+            : '<p class="challenge-guide__limit">Master Countdown: 50s across 3 shifting waves. Balance load for maximum stars & bonuses.</p>');
 }
 
 function formatElapsedTime(totalSeconds) {
@@ -1245,12 +1430,13 @@ function updateHudScoreAndTimer() {
   if (scoreValue) {
     scoreValue.textContent = String(score).padStart(6, "0");
   }
+  const timeLimit = getTimeLimitForLevel(currentLevel);
   if (timerLabel) {
-    timerLabel.textContent = currentLevel === 4 ? "TIME LEFT" : "TIMER";
+    timerLabel.textContent = timeLimit > 0 ? "TIME LEFT" : "TIMER";
   }
   if (timerValue) {
-    if (currentLevel === 4) {
-      const remaining = Math.max(0, levelFourTimeLimit - elapsedSeconds);
+    if (timeLimit > 0) {
+      const remaining = Math.max(0, timeLimit - elapsedSeconds);
       timerValue.textContent = formatElapsedTime(remaining);
       timerValue.classList.toggle("is-critical", remaining <= 10);
       timerValue.classList.toggle("is-warning", remaining > 10 && remaining <= 15);
@@ -1272,9 +1458,10 @@ function startLevelTimer() {
     }
     elapsedSeconds += 1;
     updateHudScoreAndTimer();
-    if (currentLevel === 4 && elapsedSeconds >= levelFourTimeLimit) {
+    const timeLimit = getTimeLimitForLevel(currentLevel);
+    if (timeLimit > 0 && elapsedSeconds >= timeLimit) {
       failLevel(
-        `Time expired! The ${formatElapsedTime(levelFourTimeLimit)} countdown reached zero before all workloads were distributed.`,
+        `Time expired! The ${formatElapsedTime(timeLimit)} countdown reached zero before all workloads were distributed.`,
       );
     }
   }, 1000);
@@ -1332,35 +1519,56 @@ function showLevelOverlay(state, message) {
   }
   levelOverlay.hidden = false;
   levelOverlay.dataset.state = state;
+  const isFinalComplete = state === "complete" && currentLevel === 5;
+  const isVictory = state === "victory";
   levelOverlayTitle.textContent =
-    state === "complete"
-      ? currentLevel === 1
-        ? "LEVEL COMPLETE"
-        : `LEVEL ${currentLevel} COMPLETE`
-      : state === "failed"
-        ? "LEVEL FAILED"
-        : currentLevel === 1
-          ? "LEVEL 2 UNLOCKED"
-          : currentLevel === 2
-            ? "LEVEL 3 UNLOCKED"
-            : currentLevel === 3
-              ? "LEVEL 4 UNLOCKED"
-              : "ALL CHALLENGES COMPLETE";
+    state === "victory"
+      ? "CLOUD MASTER VICTORY"
+      : state === "complete"
+        ? currentLevel === 1
+          ? "LEVEL COMPLETE"
+          : `LEVEL ${currentLevel} COMPLETE`
+        : state === "failed"
+          ? "LEVEL FAILED"
+          : currentLevel === 1
+            ? "LEVEL 2 UNLOCKED"
+            : currentLevel === 2
+              ? "LEVEL 3 UNLOCKED"
+              : currentLevel === 3
+                ? "LEVEL 4 UNLOCKED"
+                : "ALL CHALLENGES COMPLETE";
   levelOverlayMessage.textContent = message;
-  nextLevelButton.hidden = state !== "complete";
-  retryLevelButton.hidden = state !== "failed" && state !== "complete";
-  replayLevelButton.hidden = state !== "next";
+  if (victoryCelebration) {
+    victoryCelebration.hidden = !isFinalComplete && !isVictory;
+  }
+  if (nextLevelButton) {
+    nextLevelButton.hidden = state !== "complete" || currentLevel === 5;
+  }
+  if (finishGameButton) {
+    finishGameButton.hidden = !isFinalComplete;
+  }
+  if (retryLevelButton) {
+    retryLevelButton.hidden = state !== "failed" && state !== "complete";
+  }
+  if (replayLevelButton) {
+    replayLevelButton.hidden = state !== "next" && !isVictory;
+  }
   if (levelOverlayEyebrow) {
-    levelOverlayEyebrow.innerHTML =
-      `<span>LEVEL ${currentLevel}</span> &nbsp; ${currentLevel === 4 ? "TIME CHALLENGE" : currentLevel === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
+    levelOverlayEyebrow.innerHTML = isVictory
+      ? "<span>ALL 5 LEVELS CONQUERED</span> &nbsp; FINAL CELEBRATION"
+      : `<span>LEVEL ${currentLevel}</span> &nbsp; ${currentLevel === 5 ? "FINAL MASTER" : currentLevel === 4 ? "TIME CHALLENGE" : currentLevel === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
   }
   const focusTarget =
     state === "failed"
       ? retryLevelButton
-      : state === "next"
+      : isVictory || state === "next"
         ? replayLevelButton
-        : nextLevelButton;
-  focusTarget.focus();
+        : isFinalComplete
+          ? finishGameButton
+          : nextLevelButton;
+  if (focusTarget) {
+    focusTarget.focus();
+  }
 }
 
 function failLevel(message) {
@@ -1386,7 +1594,7 @@ function failLevel(message) {
 }
 
 function checkDynamicCapacityDeadlock() {
-  if ((currentLevel !== 3 && currentLevel !== 4) || levelFinished) {
+  if (currentLevel < 3 || levelFinished) {
     return false;
   }
   const stage = currentStages[currentStageIndex];
@@ -1414,6 +1622,20 @@ function checkDynamicCapacityDeadlock() {
   return true;
 }
 
+function calculateEarnedStars(balanceBonus, speedBonus, remainingSeconds) {
+  let stars = 1;
+  if (balanceBonus > 0 || speedBonus >= 150) {
+    stars = 2;
+  }
+  if (
+    balanceBonus > 0 &&
+    (getTimeLimitForLevel(currentLevel) > 0 ? remainingSeconds >= 10 : speedBonus >= 150)
+  ) {
+    stars = 3;
+  }
+  return stars;
+}
+
 function checkLevelOutcome() {
   const stage = currentStages[currentStageIndex];
   if (!stage || !stage.workloadIndices.every((index) => workloads[index].assigned)) {
@@ -1422,7 +1644,7 @@ function checkLevelOutcome() {
 
   if (currentStageIndex < currentStages.length - 1) {
     currentStageIndex += 1;
-    if (currentLevel === 3 || currentLevel === 4) {
+    if (currentLevel >= 3) {
       const now = performance.now();
       currentStages[currentStageIndex].workloadIndices.forEach((index) => {
         workloads[index].spawnTime = now;
@@ -1438,7 +1660,11 @@ function checkLevelOutcome() {
           ? currentStageIndex === 1
             ? "Wave 1 cleared. Wave 2 Reverse Surge incoming: distribute 14 MB (+24%) and 1.8 MB (+19%)."
             : "Wave 2 cleared. Wave 3 Rapid Burst incoming: distribute 24 MB (+21%) and 4.2 MB (+17%)."
-          : "Phase 1 cleared! Phase 2 Final Sprint unlocked: route 18 MB (+27%), 3.1 MB (+24%), and 960 KB (+19%) before time expires.";
+          : currentLevel === 4
+            ? "Phase 1 cleared! Phase 2 Final Sprint unlocked: route 18 MB (+27%), 3.1 MB (+24%), and 960 KB (+19%) before time expires."
+            : currentStageIndex === 1
+              ? "Master Wave 1 cleared! Wave 2 Cross-Surge incoming: route 16 MB (+25%) and 2.2 MB (+21%)."
+              : "Master Wave 2 cleared! Wave 3 Final Overdrive incoming: balance 32 MB (+24%), 6.8 MB (+19%), and 1.1 MB (+16%) before 00:00.";
     if (checkDynamicCapacityDeadlock()) {
       return true;
     }
@@ -1451,28 +1677,44 @@ function checkLevelOutcome() {
   levelFinished = true;
   stopPlayfieldAnimation();
   stopLevelTimer();
-  if (currentLevel === 1) {
-    levelTwoUnlocked = true;
-    updateLevelSelectLock();
-  } else if (currentLevel === 2) {
-    levelThreeUnlocked = true;
-    updateLevelSelectLock();
-  } else if (currentLevel === 3) {
-    levelFourUnlocked = true;
-    updateLevelSelectLock();
-  }
+
+  const timeLimit = getTimeLimitForLevel(currentLevel);
+  const remainingSeconds = timeLimit > 0 ? Math.max(0, timeLimit - elapsedSeconds) : 0;
   const balanceBonus = getBalancedBonus();
-  const remainingSeconds = Math.max(0, levelFourTimeLimit - elapsedSeconds);
-  const speedBonus = currentLevel === 4
-    ? remainingSeconds * 15
-    : Math.max(0, 300 - elapsedSeconds * 2);
+  const speedBonus = currentLevel === 5
+    ? remainingSeconds * 20
+    : currentLevel === 4
+      ? remainingSeconds * 15
+      : Math.max(0, 300 - elapsedSeconds * 2);
   const dynamicBonus = currentLevel === 3 ? 350 : 0;
+  const masterBonus = currentLevel === 5 ? 500 : 0;
   const loads = serverStructures.map((server) => server.load);
   const spread = Math.max(...loads) - Math.min(...loads);
-  const precisionBonus = currentLevel === 4 && spread <= 10 ? 150 : 0;
-  const completionBonus = balanceBonus + speedBonus + dynamicBonus + precisionBonus;
+  const precisionBonus = currentLevel === 5 && spread <= 10
+    ? 200
+    : currentLevel === 4 && spread <= 10
+      ? 150
+      : 0;
+  const completionBonus =
+    balanceBonus + speedBonus + dynamicBonus + masterBonus + precisionBonus;
   score += completionBonus;
   updateHudScoreAndTimer();
+
+  const earnedStars = calculateEarnedStars(balanceBonus, speedBonus, remainingSeconds);
+  levelStars[currentLevel] = Math.max(levelStars[currentLevel] || 0, earnedStars);
+  levelBestScores[currentLevel] = Math.max(levelBestScores[currentLevel] || 0, score);
+  if (currentLevel === 1) {
+    levelTwoUnlocked = true;
+  } else if (currentLevel === 2) {
+    levelThreeUnlocked = true;
+  } else if (currentLevel === 3) {
+    levelFourUnlocked = true;
+  } else if (currentLevel === 4) {
+    levelFiveUnlocked = true;
+  }
+  saveProgress();
+  updateLevelSelectLock();
+
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
     sessionStatus.innerHTML = currentLevel === 1
@@ -1483,12 +1725,14 @@ function checkLevelOutcome() {
   updateSelectionFeedback();
   const totalBalanceBonus = balanceBonus + precisionBonus;
   const completionMessage = currentLevel === 1
-    ? `All five workloads are correctly distributed without overload. You earned ${completionBonus} bonus points. Level 2 is now unlocked!`
+    ? `All five workloads are correctly distributed without overload. You earned ${completionBonus} bonus points (${earnedStars}/3 ★). Level 2 is now unlocked!`
     : currentLevel === 2
-      ? `Level 2 complete. All five advanced workloads were distributed across the cluster without exceeding 100% capacity. Final score: ${score} (+${completionBonus} bonus points, ${formatElapsedTime(elapsedSeconds)}). Level 3 is now unlocked!`
+      ? `Level 2 complete. All five advanced workloads were distributed across the cluster without exceeding 100% capacity. Final score: ${score} (+${completionBonus} bonus points, ${earnedStars}/3 ★). Level 3 is now unlocked!`
       : currentLevel === 3
-        ? `Level 3 complete! All six dynamic workloads were balanced across three shifting waves without overload. Final score: ${score} (+${dynamicBonus} surge, +${balanceBonus} balance, +${speedBonus} speed bonus in ${formatElapsedTime(elapsedSeconds)}). Level 4 Time Challenge is now unlocked!`
-        : `Level 4 Time Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${totalBalanceBonus} balanced distribution, +${speedBonus} time bonus).`;
+        ? `Level 3 complete! All six dynamic workloads were balanced across three shifting waves without overload. Final score: ${score} (+${dynamicBonus} surge, +${balanceBonus} balance, +${speedBonus} speed bonus, ${earnedStars}/3 ★). Level 4 Time Challenge is now unlocked!`
+        : currentLevel === 4
+          ? `Level 4 Time Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${totalBalanceBonus} balanced distribution, +${speedBonus} time bonus, ${earnedStars}/3 ★). Level 5 Final Master is now unlocked!`
+          : `Final Master Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${masterBonus} master, +${totalBalanceBonus} balance, +${speedBonus} time bonus, ${earnedStars}/3 ★).`;
   liveMessage.textContent = `Level complete. ${completionMessage}`;
   showLevelOverlay("complete", completionMessage);
   return true;
@@ -1496,7 +1740,19 @@ function checkLevelOutcome() {
 
 retryLevelButton.addEventListener("click", () => beginLevel(currentLevel));
 replayLevelButton.addEventListener("click", () => beginLevel(currentLevel));
+if (overlayLevelSelectButton) {
+  overlayLevelSelectButton.addEventListener("click", openLevelSelectScreen);
+}
 returnHomeButton.addEventListener("click", () => restartButton.click());
+if (finishGameButton) {
+  finishGameButton.addEventListener("click", () => {
+    const totalStars = Object.values(levelStars).reduce((sum, s) => sum + s, 0);
+    showLevelOverlay(
+      "victory",
+      `Congratulations, Cloud Architect! You conquered all five Cloud Balancer levels, earned ${totalStars}/15 ★ across the cluster, and mastered the final overdrive surge with a score of ${score}.`,
+    );
+  });
+}
 nextLevelButton.addEventListener("click", () => {
   if (currentLevel === 1) {
     beginLevelTwo();
@@ -1510,9 +1766,13 @@ nextLevelButton.addEventListener("click", () => {
     beginLevelFour();
     return;
   }
+  if (currentLevel === 4) {
+    beginLevelFive();
+    return;
+  }
   showLevelOverlay(
-    "next",
-    "You conquered all four Cloud Balancer challenges, including the Level 4 Time Challenge! Replay Level 4 or return home to select any level.",
+    "victory",
+    "Congratulations! You completed all five Cloud Balancer challenges.",
   );
 });
 
