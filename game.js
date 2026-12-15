@@ -8,6 +8,8 @@ const levelOverlay = document.querySelector("#level-overlay");
 const levelOverlayTitle = document.querySelector("#level-overlay-title");
 const levelOverlayMessage = document.querySelector("#level-overlay-message");
 const nextLevelButton = document.querySelector("#next-level-button");
+const finishGameButton = document.querySelector("#finish-game-button");
+const victoryCelebration = document.querySelector("#victory-celebration");
 const retryLevelButton = document.querySelector("#retry-level-button");
 const replayLevelButton = document.querySelector("#replay-level-button");
 const returnHomeButton = document.querySelector("#return-home-button");
@@ -21,6 +23,7 @@ const levelOneSelectButton = document.querySelector("#level-one-select");
 const levelTwoSelectButton = document.querySelector("#level-two-select");
 const levelThreeSelectButton = document.querySelector("#level-three-select");
 const levelFourSelectButton = document.querySelector("#level-four-select");
+const levelFiveSelectButton = document.querySelector("#level-five-select");
 const levelSelectHint = document.querySelector("#level-select-hint");
 const levelSelectSummary = document.querySelector("#level-select-summary");
 const levelSelect = document.querySelector("#level-select");
@@ -50,7 +53,9 @@ let currentLevel = 1;
 let levelTwoUnlocked = false;
 let levelThreeUnlocked = false;
 let levelFourUnlocked = false;
+let levelFiveUnlocked = false;
 const levelFourTimeLimit = 45;
+const levelFiveTimeLimit = 50;
 const levelOneStages = [
   {
     name: "STAGE 1 / SOURCE ROUTING",
@@ -111,6 +116,26 @@ const levelFourStages = [
     workloadIndices: [3, 4, 5],
   },
 ];
+const levelFiveStages = [
+  {
+    name: "WAVE 1 / SHIFTING BURST",
+    instruction:
+      "Rapid workloads shift arrival paths while the 00:50 clock ticks down. Distribute both safely.",
+    workloadIndices: [0, 1],
+  },
+  {
+    name: "WAVE 2 / CROSS-SURGE",
+    instruction:
+      "Mid-surge arrival patterns reversed. Guard server headroom and watch high-load warnings.",
+    workloadIndices: [2, 3],
+  },
+  {
+    name: "WAVE 3 / FINAL OVERDRIVE",
+    instruction:
+      "Final three payloads incoming! Balance all three across the cluster before time expires.",
+    workloadIndices: [4, 5, 6],
+  },
+];
 const serverStructures = [
   { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff", overloaded: false, warningUntil: 0 },
   { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff", overloaded: false, warningUntil: 0 },
@@ -157,6 +182,16 @@ const levelFourWorkloadConfig = [
   { value: "18 MB", units: 27, targetServer: 0, accent: "#57e6bf", shape: "ring", size: 16, phase: 3.3, speed: 0.000205, sweep: 1 },
   { value: "3.1 MB", units: 24, targetServer: 1, accent: "#ff91d7", shape: "stack", size: 17, phase: 4.4, speed: 0.000218, sweep: 1 },
   { value: "960 KB", units: 19, targetServer: 2, accent: "#ffd166", shape: "hex", size: 15, phase: 5.5, speed: 0.000225, sweep: 1 },
+];
+const levelFiveStartingLoads = [34, 42, 38];
+const levelFiveWorkloadConfig = [
+  { value: "4.5 MB", units: 29, targetServer: 0, accent: "#66eaff", shape: "hex", size: 17, phase: 0, speed: 0.00017, sweep: 1 },
+  { value: "860 KB", units: 23, targetServer: 2, accent: "#7f91ff", shape: "box", size: 19, phase: 1.0, speed: 0.000182, sweep: 1 },
+  { value: "16 MB", units: 25, targetServer: 1, accent: "#b16cff", shape: "diamond", size: 15, phase: 2.0, speed: 0.000192, sweep: -1 },
+  { value: "2.2 MB", units: 21, targetServer: 0, accent: "#57e6bf", shape: "ring", size: 16, phase: 3.1, speed: 0.000202, sweep: -1 },
+  { value: "32 MB", units: 24, targetServer: 2, accent: "#ff91d7", shape: "stack", size: 17, phase: 4.1, speed: 0.00021, sweep: 2 },
+  { value: "6.8 MB", units: 19, targetServer: 1, accent: "#ffd166", shape: "hex", size: 15, phase: 5.0, speed: 0.000218, sweep: -2 },
+  { value: "1.1 MB", units: 16, targetServer: 0, accent: "#66eaff", shape: "diamond", size: 14, phase: 5.8, speed: 0.000225, sweep: 1 },
 ];
 let currentStages = levelOneStages;
 let serverHitAreas = [];
@@ -366,7 +401,7 @@ function drawPlayfield(time = 0) {
     workloadHitAreas = [];
 
     const isVisibleInWave = (index) => {
-      if (currentLevel !== 3 && currentLevel !== 4) {
+      if (currentLevel !== 3 && currentLevel !== 4 && currentLevel !== 5) {
         return true;
       }
       const workloadStage = currentStages.findIndex((stage) =>
@@ -380,7 +415,7 @@ function drawPlayfield(time = 0) {
       return elapsed * (workload.speed || 0.00011) + 0.24 + (index % 2) * 0.24;
     };
 
-    if (currentLevel === 3) {
+    if (currentLevel === 3 || currentLevel === 5) {
       workloads.forEach((workload, index) => {
         if (!isVisibleInWave(index) || workload.assigned || selectedWorkload === index) {
           return;
@@ -445,7 +480,7 @@ function drawPlayfield(time = 0) {
           eased * eased * targetY;
         packetAlpha = elapsed < 1500 ? 1 : Math.max(0, 1 - (elapsed - 1500) / 500);
       } else {
-        const cycle = currentLevel === 3
+        const cycle = currentLevel === 3 || currentLevel === 5
           ? getDynamicRawCycle(workload, index) % 1
           : currentLevel === 4
             ? (Math.max(0, time - (workload.spawnTime || 0)) * (workload.speed || 0.0002) + 0.18 + (index % 3) * 0.22) % 1
@@ -468,7 +503,7 @@ function drawPlayfield(time = 0) {
       const packetSize = radius < 40
         ? workload.size * 0.68 + pulse * 0.8
         : workload.size + pulse * 1.5;
-      const hitSize = currentLevel === 4
+      const hitSize = currentLevel >= 4
         ? (isCompactCanvas ? 22 : Math.max(25, packetSize + 12))
         : (isCompactCanvas ? 18 : Math.max(22, packetSize + 10));
       workloadHitAreas[index] = {
@@ -827,7 +862,9 @@ function drawPlayfield(time = 0) {
         ? `DYNAMIC WAVE ${Math.min(currentStageIndex + 1, currentStages.length)} / ${currentStages.length}`
         : currentLevel === 4
           ? `TIME CHALLENGE · ${formatElapsedTime(Math.max(0, levelFourTimeLimit - elapsedSeconds))} LEFT`
-          : "THREE-SERVER CLUSTER ACTIVE",
+          : currentLevel === 5
+            ? `MASTER WAVE ${Math.min(currentStageIndex + 1, currentStages.length)} / ${currentStages.length} · ${formatElapsedTime(Math.max(0, levelFiveTimeLimit - elapsedSeconds))} LEFT`
+            : "THREE-SERVER CLUSTER ACTIVE",
       hubX,
       hubY - radius - 16,
     );
@@ -838,7 +875,9 @@ function drawPlayfield(time = 0) {
         ? "MONITOR CAPACITY · AVOID OVERLOAD"
         : currentLevel === 4
           ? "HIGH-SPEED SURGE · ROUTE BEFORE TIME EXPIRES"
-          : "SELECT A SERVER TO INSPECT",
+          : currentLevel === 5
+            ? "FINAL MASTER · DYNAMIC ARCS & COUNTDOWN"
+            : "SELECT A SERVER TO INSPECT",
       hubX,
       hubY - radius - 3,
     );

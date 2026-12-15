@@ -756,10 +756,16 @@ h1 span {
 
 .hud__value.is-critical {
   color: #ff6b7a;
+  animation: warning-pulse 0.85s ease-in-out infinite;
 }
 
 .hud__item--server.is-warning .hud__value {
   color: #ffd166;
+}
+
+.hud__item--server.is-warning .tiny-dot,
+.hud__item--server.is-critical .tiny-dot {
+  animation: warning-pulse 0.85s ease-in-out infinite;
 }
 
 .hud__item--server.is-critical .hud__value {
@@ -1104,6 +1110,105 @@ h1 span {
 
 .level-overlay__actions .restart-button {
   padding: 0 16px;
+}
+
+.level-overlay[data-state="victory"] .level-overlay__card {
+  border-color: rgb(87 230 191 / 62%);
+  box-shadow:
+    0 0 60px rgb(87 230 191 / 20%),
+    0 0 36px rgb(102 234 255 / 16%),
+    inset 0 0 34px rgb(177 108 255 / 12%);
+}
+
+.victory-celebration[hidden] {
+  display: none;
+}
+
+.victory-celebration {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.victory-celebration__badge {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid rgb(87 230 191 / 55%);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgb(87 230 191 / 16%), rgb(102 234 255 / 18%), rgb(177 108 255 / 16%));
+  color: #8bf5da;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  animation: celebration-glow 1.8s ease-in-out infinite;
+}
+
+.victory-celebration__sparks {
+  position: relative;
+  display: flex;
+  height: 18px;
+  margin-top: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.victory-celebration__sparks i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px currentcolor;
+  animation: spark-float 1.6s ease-in-out infinite;
+}
+
+.victory-celebration__sparks i:nth-child(2n) {
+  background: #57e6bf;
+  animation-delay: 0.25s;
+}
+
+.victory-celebration__sparks i:nth-child(3n) {
+  background: var(--purple);
+  animation-delay: 0.5s;
+}
+
+.victory-celebration__sparks i:nth-child(4n) {
+  background: #ffd166;
+  animation-delay: 0.75s;
+}
+
+@keyframes warning-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.58;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes celebration-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgb(87 230 191 / 22%);
+  }
+  50% {
+    box-shadow: 0 0 28px rgb(102 234 255 / 42%);
+  }
+}
+
+@keyframes spark-float {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translateY(2px) scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.2);
+  }
 }
 
 @keyframes trace-in {

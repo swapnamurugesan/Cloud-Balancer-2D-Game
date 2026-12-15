@@ -60,7 +60,7 @@
             <span class="start-button__arrow" aria-hidden="true">↗</span>
           </button>
           <details class="level-select" id="level-select">
-            <summary id="level-select-summary">LEVEL SELECT · 02–04 LOCKED</summary>
+            <summary id="level-select-summary">LEVEL SELECT · 02–05 LOCKED</summary>
             <div class="level-select__options">
               <button class="level-select__option" id="level-one-select" type="button">
                 LEVEL 01 · BASIC — PLAY
@@ -92,8 +92,17 @@
               >
                 LEVEL 04 · TIME CHALLENGE — LOCKED
               </button>
+              <button
+                class="level-select__option"
+                id="level-five-select"
+                type="button"
+                disabled
+                aria-label="Level 5 locked. Complete Level 4 to unlock."
+              >
+                LEVEL 05 · FINAL MASTER — LOCKED
+              </button>
             </div>
-            <p class="level-select__hint" id="level-select-hint">Complete each level in order to unlock the next challenge (01 → 04).</p>
+            <p class="level-select__hint" id="level-select-hint">Complete each level in order to unlock the next challenge (01 → 05).</p>
           </details>
           <p class="hero__hint"><span>↵</span> PRESS TO INITIALIZE</p>
         </div>
@@ -252,11 +261,18 @@
 
         <div class="level-overlay" id="level-overlay" role="dialog" aria-modal="true" aria-labelledby="level-overlay-title" hidden>
           <div class="level-overlay__card">
+            <div class="victory-celebration" id="victory-celebration" hidden aria-hidden="true">
+              <span class="victory-celebration__badge">✦ CLOUD MASTER ACHIEVED ✦</span>
+              <div class="victory-celebration__sparks">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+            </div>
             <p class="eyebrow"><span>LEVEL 1</span> &nbsp; BALANCING CHALLENGE</p>
             <h2 id="level-overlay-title">LEVEL COMPLETE</h2>
             <p class="level-overlay__message" id="level-overlay-message"></p>
             <div class="level-overlay__actions">
               <button class="start-button level-overlay__button" id="next-level-button" type="button">NEXT LEVEL <span aria-hidden="true">↗</span></button>
+              <button class="start-button level-overlay__button" id="finish-game-button" type="button" hidden>FINISH GAME <span aria-hidden="true">✦</span></button>
               <button class="restart-button" id="retry-level-button" type="button" hidden>RETRY LEVEL</button>
               <button class="restart-button" id="replay-level-button" type="button" hidden>PLAY LEVEL 1 AGAIN</button>
               <button class="restart-button" id="return-home-button" type="button">BACK TO HOME</button>
