@@ -750,6 +750,22 @@ h1 span {
   font-size: 12px;
 }
 
+.hud__value.is-warning {
+  color: #ffd166;
+}
+
+.hud__value.is-critical {
+  color: #ff6b7a;
+}
+
+.hud__item--server.is-warning .hud__value {
+  color: #ffd166;
+}
+
+.hud__item--server.is-critical .hud__value {
+  color: #ff6b7a;
+}
+
 .game-layout {
   display: grid;
   min-height: 350px;

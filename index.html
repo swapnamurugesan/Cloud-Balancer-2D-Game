@@ -60,7 +60,7 @@
             <span class="start-button__arrow" aria-hidden="true">↗</span>
           </button>
           <details class="level-select" id="level-select">
-            <summary id="level-select-summary">LEVEL SELECT · 02–03 LOCKED</summary>
+            <summary id="level-select-summary">LEVEL SELECT · 02–04 LOCKED</summary>
             <div class="level-select__options">
               <button class="level-select__option" id="level-one-select" type="button">
                 LEVEL 01 · BASIC — PLAY
@@ -83,8 +83,17 @@
               >
                 LEVEL 03 · DYNAMIC — LOCKED
               </button>
+              <button
+                class="level-select__option"
+                id="level-four-select"
+                type="button"
+                disabled
+                aria-label="Level 4 locked. Complete Level 3 to unlock."
+              >
+                LEVEL 04 · TIME CHALLENGE — LOCKED
+              </button>
             </div>
-            <p class="level-select__hint" id="level-select-hint">Complete Level 1 to unlock Level 2, then complete Level 2 to unlock Level 3.</p>
+            <p class="level-select__hint" id="level-select-hint">Complete each level in order to unlock the next challenge (01 → 04).</p>
           </details>
           <p class="hero__hint"><span>↵</span> PRESS TO INITIALIZE</p>
         </div>

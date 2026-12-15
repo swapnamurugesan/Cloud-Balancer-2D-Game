@@ -20,6 +20,7 @@ const levelValue = document.querySelector(".hud__item:first-child .hud__value");
 const levelOneSelectButton = document.querySelector("#level-one-select");
 const levelTwoSelectButton = document.querySelector("#level-two-select");
 const levelThreeSelectButton = document.querySelector("#level-three-select");
+const levelFourSelectButton = document.querySelector("#level-four-select");
 const levelSelectHint = document.querySelector("#level-select-hint");
 const levelSelectSummary = document.querySelector("#level-select-summary");
 const levelSelect = document.querySelector("#level-select");
@@ -48,6 +49,8 @@ let currentStageIndex = 0;
 let currentLevel = 1;
 let levelTwoUnlocked = false;
 let levelThreeUnlocked = false;
+let levelFourUnlocked = false;
+const levelFourTimeLimit = 45;
 const levelOneStages = [
   {
     name: "STAGE 1 / SOURCE ROUTING",
@@ -94,6 +97,20 @@ const levelThreeStages = [
     workloadIndices: [4, 5],
   },
 ];
+const levelFourStages = [
+  {
+    name: "PHASE 1 / COUNTDOWN INTAKE",
+    instruction:
+      "Fast packets incoming! Distribute the first three workloads before the countdown runs low.",
+    workloadIndices: [0, 1, 2],
+  },
+  {
+    name: "PHASE 2 / FINAL SPRINT",
+    instruction:
+      "Route the final three packets before 00:00. Watch high-capacity warnings and balance load for bonus points.",
+    workloadIndices: [3, 4, 5],
+  },
+];
 const serverStructures = [
   { id: "01", name: "EDGE", load: 38, capacity: 100, accent: "#54dfff", overloaded: false, warningUntil: 0 },
   { id: "02", name: "CORE", load: 62, capacity: 100, accent: "#7f91ff", overloaded: false, warningUntil: 0 },
@@ -131,6 +148,15 @@ const levelThreeWorkloadConfig = [
   { value: "1.8 MB", units: 19, targetServer: 0, accent: "#57e6bf", shape: "ring", size: 16, phase: 3.8, speed: 0.000142, sweep: -1 },
   { value: "24 MB", units: 21, targetServer: 2, accent: "#ff91d7", shape: "stack", size: 17, phase: 4.9, speed: 0.000155, sweep: 2 },
   { value: "4.2 MB", units: 17, targetServer: 1, accent: "#ffd166", shape: "hex", size: 15, phase: 5.7, speed: 0.000168, sweep: -2 },
+];
+const levelFourStartingLoads = [36, 49, 41];
+const levelFourWorkloadConfig = [
+  { value: "5.4 MB", units: 31, targetServer: 0, accent: "#66eaff", shape: "hex", size: 17, phase: 0, speed: 0.000185, sweep: 1 },
+  { value: "1.5 MB", units: 26, targetServer: 2, accent: "#7f91ff", shape: "box", size: 19, phase: 1.1, speed: 0.000198, sweep: 1 },
+  { value: "780 KB", units: 22, targetServer: 1, accent: "#b16cff", shape: "diamond", size: 15, phase: 2.2, speed: 0.000210, sweep: 1 },
+  { value: "18 MB", units: 27, targetServer: 0, accent: "#57e6bf", shape: "ring", size: 16, phase: 3.3, speed: 0.000205, sweep: 1 },
+  { value: "3.1 MB", units: 24, targetServer: 1, accent: "#ff91d7", shape: "stack", size: 17, phase: 4.4, speed: 0.000218, sweep: 1 },
+  { value: "960 KB", units: 19, targetServer: 2, accent: "#ffd166", shape: "hex", size: 15, phase: 5.5, speed: 0.000225, sweep: 1 },
 ];
 let currentStages = levelOneStages;
 let serverHitAreas = [];
@@ -340,7 +366,7 @@ function drawPlayfield(time = 0) {
     workloadHitAreas = [];
 
     const isVisibleInWave = (index) => {
-      if (currentLevel !== 3) {
+      if (currentLevel !== 3 && currentLevel !== 4) {
         return true;
       }
       const workloadStage = currentStages.findIndex((stage) =>
@@ -421,7 +447,9 @@ function drawPlayfield(time = 0) {
       } else {
         const cycle = currentLevel === 3
           ? getDynamicRawCycle(workload, index) % 1
-          : (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1;
+          : currentLevel === 4
+            ? (Math.max(0, time - (workload.spawnTime || 0)) * (workload.speed || 0.0002) + 0.18 + (index % 3) * 0.22) % 1
+            : (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1;
         const travel = Math.min(cycle / 0.76, 1);
         const eased = travel * travel * (3 - 2 * travel);
         const inverse = 1 - eased;
@@ -440,7 +468,9 @@ function drawPlayfield(time = 0) {
       const packetSize = radius < 40
         ? workload.size * 0.68 + pulse * 0.8
         : workload.size + pulse * 1.5;
-      const hitSize = isCompactCanvas ? 18 : Math.max(22, packetSize + 10);
+      const hitSize = currentLevel === 4
+        ? (isCompactCanvas ? 22 : Math.max(25, packetSize + 12))
+        : (isCompactCanvas ? 18 : Math.max(22, packetSize + 10));
       workloadHitAreas[index] = {
         left: packetX - hitSize,
         right: packetX + hitSize,
@@ -617,31 +647,53 @@ function drawPlayfield(time = 0) {
       bottom: serverTop + serverHeight + 12,
     };
 
+    const isCritical =
+      server.overloaded ||
+      server.load >= 100 ||
+      server.warningUntil > performance.now() ||
+      (collisionFlashIndex === index && collisionFlashUntil > performance.now());
+    const isHighLoad = !isCritical && server.load >= 85;
+    const warningPulse = 0.5 + Math.sin(time * 0.008 + index) * 0.5;
+
     canvasContext.save();
-    canvasContext.shadowColor = isActive || isHovered ? server.accent : "rgba(0, 0, 0, 0)";
-    canvasContext.shadowBlur = isActive || isHovered ? 18 : 0;
+    canvasContext.shadowColor = isCritical
+      ? "#ff5f78"
+      : isHighLoad
+        ? "#ffd166"
+        : isActive || isHovered
+          ? server.accent
+          : "rgba(0, 0, 0, 0)";
+    canvasContext.shadowBlur = isCritical
+      ? 14 + warningPulse * 10
+      : isHighLoad
+        ? 10 + warningPulse * 12
+        : isActive || isHovered
+          ? 18
+          : 0;
 
     const casing = canvasContext.createLinearGradient(left, serverTop, right, serverTop + serverHeight);
     casing.addColorStop(0, "rgba(19, 38, 68, 0.98)");
     casing.addColorStop(0.52, "rgba(9, 20, 39, 0.98)");
     casing.addColorStop(1, "rgba(21, 22, 50, 0.98)");
     canvasContext.fillStyle = casing;
-    canvasContext.strokeStyle =
-      server.overloaded ||
-      server.load >= 100 ||
-      server.warningUntil > performance.now() ||
-      (collisionFlashIndex === index && collisionFlashUntil > performance.now())
-        ? "#ff5f78"
-        : server.load >= 85
-          ? "#ffd166"
-          : isActive || isHovered
-            ? server.accent
-            : "rgba(111, 157, 218, 0.48)";
+    canvasContext.strokeStyle = isCritical
+      ? "#ff5f78"
+      : isHighLoad
+        ? "#ffd166"
+        : isActive || isHovered
+          ? server.accent
+          : "rgba(111, 157, 218, 0.48)";
     canvasContext.lineWidth =
-      server.overloaded || server.load >= 100 ? 3 : isActive ? 2 : 1;
+      server.overloaded || server.load >= 100 ? 3 : isHighLoad || isActive ? 2 : 1;
     canvasContext.fillRect(left, serverTop, serverWidth, serverHeight);
     canvasContext.strokeRect(left + 0.5, serverTop + 0.5, serverWidth - 1, serverHeight - 1);
-    canvasContext.fillStyle = server.accent;
+    if (isHighLoad || isCritical) {
+      canvasContext.fillStyle = isCritical
+        ? `rgba(255, 95, 120, ${0.08 + warningPulse * 0.08})`
+        : `rgba(255, 209, 102, ${0.07 + warningPulse * 0.08})`;
+      canvasContext.fillRect(left + 1, serverTop + 1, serverWidth - 2, serverHeight - 2);
+    }
+    canvasContext.fillStyle = isCritical ? "#ff5f78" : isHighLoad ? "#ffd166" : server.accent;
     canvasContext.fillRect(left + 5, serverTop + 5, serverWidth - 10, 2);
     canvasContext.shadowBlur = 0;
 
@@ -773,7 +825,9 @@ function drawPlayfield(time = 0) {
     canvasContext.fillText(
       currentLevel === 3
         ? `DYNAMIC WAVE ${Math.min(currentStageIndex + 1, currentStages.length)} / ${currentStages.length}`
-        : "THREE-SERVER CLUSTER ACTIVE",
+        : currentLevel === 4
+          ? `TIME CHALLENGE · ${formatElapsedTime(Math.max(0, levelFourTimeLimit - elapsedSeconds))} LEFT`
+          : "THREE-SERVER CLUSTER ACTIVE",
       hubX,
       hubY - radius - 16,
     );
@@ -782,7 +836,9 @@ function drawPlayfield(time = 0) {
     canvasContext.fillText(
       currentLevel === 3
         ? "MONITOR CAPACITY · AVOID OVERLOAD"
-        : "SELECT A SERVER TO INSPECT",
+        : currentLevel === 4
+          ? "HIGH-SPEED SURGE · ROUTE BEFORE TIME EXPIRES"
+          : "SELECT A SERVER TO INSPECT",
       hubX,
       hubY - radius - 3,
     );
@@ -831,42 +887,64 @@ function updateLevelSelectLock() {
         : "Level 3 locked. Complete Level 2 to unlock.",
     );
   }
+  if (levelFourSelectButton) {
+    levelFourSelectButton.disabled = !levelFourUnlocked;
+    levelFourSelectButton.textContent = levelFourUnlocked
+      ? "LEVEL 04 · TIME CHALLENGE — UNLOCKED"
+      : "LEVEL 04 · TIME CHALLENGE — LOCKED";
+    levelFourSelectButton.setAttribute(
+      "aria-label",
+      levelFourUnlocked
+        ? "Start Level 4 Time Challenge"
+        : "Level 4 locked. Complete Level 3 to unlock.",
+    );
+  }
   if (levelSelectSummary) {
-    levelSelectSummary.textContent = levelThreeUnlocked
+    levelSelectSummary.textContent = levelFourUnlocked
       ? "LEVEL SELECT · ALL UNLOCKED"
-      : levelTwoUnlocked
-        ? "LEVEL SELECT · 02 UNLOCKED"
-        : "LEVEL SELECT · 02–03 LOCKED";
+      : levelThreeUnlocked
+        ? "LEVEL SELECT · 03 UNLOCKED"
+        : levelTwoUnlocked
+          ? "LEVEL SELECT · 02 UNLOCKED"
+          : "LEVEL SELECT · 02–04 LOCKED";
   }
   if (levelSelectHint) {
-    levelSelectHint.textContent = levelThreeUnlocked
-      ? "All three levels unlocked. Select any challenge to play."
-      : levelTwoUnlocked
-        ? "Level 2 unlocked. Complete Level 2 to unlock Level 3."
-        : "Complete Level 1 to unlock Level 2, then complete Level 2 to unlock Level 3.";
+    levelSelectHint.textContent = levelFourUnlocked
+      ? "All four levels unlocked. Select any challenge to play."
+      : levelThreeUnlocked
+        ? "Level 3 unlocked. Complete Level 3 to unlock the Level 4 Time Challenge."
+        : levelTwoUnlocked
+          ? "Level 2 unlocked. Complete Level 2 to unlock Level 3."
+          : "Complete each level in order to unlock the next challenge (01 → 04).";
   }
 }
 
 function resetLevelState(level) {
   currentLevel = level;
   currentStages =
-    level === 3
-      ? levelThreeStages
-      : level === 2
-        ? levelTwoStages
-        : levelOneStages;
+    level === 4
+      ? levelFourStages
+      : level === 3
+        ? levelThreeStages
+        : level === 2
+          ? levelTwoStages
+          : levelOneStages;
   const startingLoads =
-    level === 3
-      ? levelThreeStartingLoads
-      : level === 2
-        ? levelTwoStartingLoads
-        : levelOneStartingLoads;
+    level === 4
+      ? levelFourStartingLoads
+      : level === 3
+        ? levelThreeStartingLoads
+        : level === 2
+          ? levelTwoStartingLoads
+          : levelOneStartingLoads;
   const workloadConfig =
-    level === 3
-      ? levelThreeWorkloadConfig
-      : level === 2
-        ? levelTwoWorkloadConfig
-        : levelOneWorkloadConfig;
+    level === 4
+      ? levelFourWorkloadConfig
+      : level === 3
+        ? levelThreeWorkloadConfig
+        : level === 2
+          ? levelTwoWorkloadConfig
+          : levelOneWorkloadConfig;
   const now = performance.now();
   score = 0;
   elapsedSeconds = 0;
@@ -915,7 +993,7 @@ function resetLevelState(level) {
   if (challengeTitle) challengeTitle.textContent = `LEVEL ${level} BRIEFING`;
   if (levelOverlayEyebrow) {
     levelOverlayEyebrow.innerHTML =
-      `<span>LEVEL ${level}</span> &nbsp; ${level === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
+      `<span>LEVEL ${level}</span> &nbsp; ${level === 4 ? "TIME CHALLENGE" : level === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
   }
   if (replayLevelButton) {
     replayLevelButton.textContent = `PLAY LEVEL ${level} AGAIN`;
@@ -933,6 +1011,10 @@ function beginLevel(level) {
   }
   if (level === 3 && !levelThreeUnlocked) {
     liveMessage.textContent = "Complete Level 2 to unlock Level 3.";
+    return;
+  }
+  if (level === 4 && !levelFourUnlocked) {
+    liveMessage.textContent = "Complete Level 3 to unlock Level 4.";
     return;
   }
   resetLevelState(level);
@@ -956,7 +1038,9 @@ function beginLevel(level) {
     ? "Level 1 started. Stage 1 of 2: select 128 KB for Server 01 EDGE, then 4.8 MB for Server 03 BACKUP."
     : level === 2
       ? "Level 2 started. Stage 1 of 2: distribute 1.2 MB (+32%), 640 KB (+25%), and 8.5 MB (+24%) across the three servers without exceeding 100% capacity."
-      : "Level 3 started. Wave 1 of 3: route dynamic packets 3.6 MB (+28%) and 920 KB (+22%) across the three servers without exceeding 100% capacity.";
+      : level === 3
+        ? "Level 3 started. Wave 1 of 3: route dynamic packets 3.6 MB (+28%) and 920 KB (+22%) across the three servers without exceeding 100% capacity."
+        : `Level 4 Time Challenge started! You have ${levelFourTimeLimit} seconds to distribute all six rapid workloads across the three servers without exceeding 100% capacity.`;
 }
 
 function beginLevelOne() {
@@ -971,11 +1055,18 @@ function beginLevelThree() {
   beginLevel(3);
 }
 
+function beginLevelFour() {
+  beginLevel(4);
+}
+
 startButton.addEventListener("click", beginLevelOne);
 levelOneSelectButton.addEventListener("click", beginLevelOne);
 levelTwoSelectButton.addEventListener("click", beginLevelTwo);
 if (levelThreeSelectButton) {
   levelThreeSelectButton.addEventListener("click", beginLevelThree);
+}
+if (levelFourSelectButton) {
+  levelFourSelectButton.addEventListener("click", beginLevelFour);
 }
 updateLevelSelectLock();
 
@@ -1054,7 +1145,9 @@ function renderStageGuide() {
         ? "<p>All five workloads are correctly routed. Every server remains at or below 100% capacity.</p>"
         : currentLevel === 2
           ? "<p>Level 2: all five advanced workloads are correctly routed. Every server remains at or below 100% capacity.</p>"
-          : "<p>Level 3: all six dynamic workloads were balanced across all three waves without server overload.</p>");
+          : currentLevel === 3
+            ? "<p>Level 3: all six dynamic workloads were balanced across all three waves without server overload.</p>"
+            : "<p>Level 4: all six high-speed workloads were balanced before the countdown expired.</p>");
     return;
   }
   const tasks = stage.workloadIndices
@@ -1067,7 +1160,9 @@ function renderStageGuide() {
         ? `Target: Server ${server.id} · ${server.name} · max ${server.capacity}%`
         : currentLevel === 2
           ? `Requires +${workload.units}% load · Any server ≤ ${server.capacity}%`
-          : `Requires +${workload.units}% load · Dynamic arrival ≤ ${server.capacity}%`;
+          : currentLevel === 3
+            ? `Requires +${workload.units}% load · Dynamic arrival ≤ ${server.capacity}%`
+            : `Requires +${workload.units}% load · Beat timer & ≤ ${server.capacity}%`;
       return `<li class="${state}"><span>${check}</span><strong>${workload.value} (+${workload.units}%)</strong><small>${route}</small></li>`;
     })
     .join("");
@@ -1079,13 +1174,17 @@ function renderStageGuide() {
       ? '<p class="challenge-guide__steps">1. Tap a packet. 2. Tap its target server.</p>'
       : currentLevel === 2
         ? '<p class="challenge-guide__steps">1. Tap a packet. 2. Choose a server with enough headroom.</p>'
-        : '<p class="challenge-guide__steps">1. Tap a shifting packet. 2. Route to a server with enough headroom.</p>') +
+        : currentLevel === 3
+          ? '<p class="challenge-guide__steps">1. Tap a shifting packet. 2. Route to a server with enough headroom.</p>'
+          : '<p class="challenge-guide__steps">1. Tap a rapid packet. 2. Balance across servers before 00:00.</p>') +
     `<ol class="challenge-guide__tasks">${tasks}</ol>` +
     (currentLevel === 1
       ? '<p class="challenge-guide__limit">Capacity limit: 100% per server. Wrong targets do not receive the workload.</p>'
       : currentLevel === 2
         ? '<p class="challenge-guide__limit">Use all three servers. Stay at or below 100% capacity; an overload attempt fails the challenge.</p>'
-        : '<p class="challenge-guide__limit">Waves shift speed and arrival paths. Stay at or below 100% capacity across all three servers.</p>');
+        : currentLevel === 3
+          ? '<p class="challenge-guide__limit">Waves shift speed and arrival paths. Stay at or below 100% capacity across all three servers.</p>'
+          : '<p class="challenge-guide__limit">Countdown: 45s. Earn extra bonus points for balanced load (spread ≤ 15%) and remaining time.</p>');
 }
 
 function formatElapsedTime(totalSeconds) {
@@ -1098,14 +1197,28 @@ function updateHudScoreAndTimer() {
   const scoreValue = document.querySelector(
     ".hud__item:nth-child(2) .hud__value",
   );
+  const timerLabel = document.querySelector(
+    ".hud__item:nth-child(3) .hud__label",
+  );
   const timerValue = document.querySelector(
     ".hud__item:nth-child(3) .hud__value",
   );
   if (scoreValue) {
     scoreValue.textContent = String(score).padStart(6, "0");
   }
+  if (timerLabel) {
+    timerLabel.textContent = currentLevel === 4 ? "TIME LEFT" : "TIMER";
+  }
   if (timerValue) {
-    timerValue.textContent = formatElapsedTime(elapsedSeconds);
+    if (currentLevel === 4) {
+      const remaining = Math.max(0, levelFourTimeLimit - elapsedSeconds);
+      timerValue.textContent = formatElapsedTime(remaining);
+      timerValue.classList.toggle("is-critical", remaining <= 10);
+      timerValue.classList.toggle("is-warning", remaining > 10 && remaining <= 15);
+    } else {
+      timerValue.textContent = formatElapsedTime(elapsedSeconds);
+      timerValue.classList.remove("is-critical", "is-warning");
+    }
   }
 }
 
@@ -1120,6 +1233,11 @@ function startLevelTimer() {
     }
     elapsedSeconds += 1;
     updateHudScoreAndTimer();
+    if (currentLevel === 4 && elapsedSeconds >= levelFourTimeLimit) {
+      failLevel(
+        `Time expired! The ${formatElapsedTime(levelFourTimeLimit)} countdown reached zero before all workloads were distributed.`,
+      );
+    }
   }, 1000);
 }
 
@@ -1131,6 +1249,7 @@ function stopLevelTimer() {
 }
 
 function updateServerStatus() {
+  const statusItem = document.querySelector(".hud__item--server");
   const statusValue = document.querySelector(".hud__item--server .hud__value");
   const topStatus = document.querySelector(".topbar__status strong");
   if (!statusValue) {
@@ -1148,6 +1267,10 @@ function updateServerStatus() {
   statusValue.innerHTML =
     '<i class="tiny-dot"></i> ' +
     label;
+  if (statusItem) {
+    statusItem.classList.toggle("is-critical", overloaded);
+    statusItem.classList.toggle("is-warning", !overloaded && warning);
+  }
   if (topStatus) {
     topStatus.textContent = overloaded || warning ? "ELEVATED" : "STABLE";
   }
@@ -1174,23 +1297,23 @@ function showLevelOverlay(state, message) {
     state === "complete"
       ? currentLevel === 1
         ? "LEVEL COMPLETE"
-        : currentLevel === 2
-          ? "LEVEL 2 COMPLETE"
-          : "LEVEL 3 COMPLETE"
+        : `LEVEL ${currentLevel} COMPLETE`
       : state === "failed"
         ? "LEVEL FAILED"
         : currentLevel === 1
           ? "LEVEL 2 UNLOCKED"
           : currentLevel === 2
             ? "LEVEL 3 UNLOCKED"
-            : "ALL CHALLENGES COMPLETE";
+            : currentLevel === 3
+              ? "LEVEL 4 UNLOCKED"
+              : "ALL CHALLENGES COMPLETE";
   levelOverlayMessage.textContent = message;
   nextLevelButton.hidden = state !== "complete";
   retryLevelButton.hidden = state !== "failed" && state !== "complete";
   replayLevelButton.hidden = state !== "next";
   if (levelOverlayEyebrow) {
     levelOverlayEyebrow.innerHTML =
-      `<span>LEVEL ${currentLevel}</span> &nbsp; ${currentLevel === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
+      `<span>LEVEL ${currentLevel}</span> &nbsp; ${currentLevel === 4 ? "TIME CHALLENGE" : currentLevel === 3 ? "DYNAMIC CHALLENGE" : "BALANCING CHALLENGE"}`;
   }
   const focusTarget =
     state === "failed"
@@ -1223,8 +1346,8 @@ function failLevel(message) {
   );
 }
 
-function checkLevelThreeDeadlock() {
-  if (currentLevel !== 3 || levelFinished) {
+function checkDynamicCapacityDeadlock() {
+  if ((currentLevel !== 3 && currentLevel !== 4) || levelFinished) {
     return false;
   }
   const stage = currentStages[currentStageIndex];
@@ -1260,7 +1383,7 @@ function checkLevelOutcome() {
 
   if (currentStageIndex < currentStages.length - 1) {
     currentStageIndex += 1;
-    if (currentLevel === 3) {
+    if (currentLevel === 3 || currentLevel === 4) {
       const now = performance.now();
       currentStages[currentStageIndex].workloadIndices.forEach((index) => {
         workloads[index].spawnTime = now;
@@ -1272,10 +1395,12 @@ function checkLevelOutcome() {
       ? "Stage 1 complete. Stage 2 unlocked: route 256 KB and 640 KB to Server 03 BACKUP, and 12 MB to Server 01 EDGE."
       : currentLevel === 2
         ? "Stage 1 complete. Stage 2 unlocked: distribute 2.4 MB (+20%) and 16 MB (+18%) across servers without exceeding 100% capacity."
-        : currentStageIndex === 1
-          ? "Wave 1 cleared. Wave 2 Reverse Surge incoming: distribute 14 MB (+24%) and 1.8 MB (+19%)."
-          : "Wave 2 cleared. Wave 3 Rapid Burst incoming: distribute 24 MB (+21%) and 4.2 MB (+17%).";
-    if (checkLevelThreeDeadlock()) {
+        : currentLevel === 3
+          ? currentStageIndex === 1
+            ? "Wave 1 cleared. Wave 2 Reverse Surge incoming: distribute 14 MB (+24%) and 1.8 MB (+19%)."
+            : "Wave 2 cleared. Wave 3 Rapid Burst incoming: distribute 24 MB (+21%) and 4.2 MB (+17%)."
+          : "Phase 1 cleared! Phase 2 Final Sprint unlocked: route 18 MB (+27%), 3.1 MB (+24%), and 960 KB (+19%) before time expires.";
+    if (checkDynamicCapacityDeadlock()) {
       return true;
     }
     return true;
@@ -1293,28 +1418,38 @@ function checkLevelOutcome() {
   } else if (currentLevel === 2) {
     levelThreeUnlocked = true;
     updateLevelSelectLock();
+  } else if (currentLevel === 3) {
+    levelFourUnlocked = true;
+    updateLevelSelectLock();
   }
   const balanceBonus = getBalancedBonus();
-  const speedBonus = Math.max(0, 300 - elapsedSeconds * 2);
+  const remainingSeconds = Math.max(0, levelFourTimeLimit - elapsedSeconds);
+  const speedBonus = currentLevel === 4
+    ? remainingSeconds * 15
+    : Math.max(0, 300 - elapsedSeconds * 2);
   const dynamicBonus = currentLevel === 3 ? 350 : 0;
-  const completionBonus = balanceBonus + speedBonus + dynamicBonus;
+  const loads = serverStructures.map((server) => server.load);
+  const spread = Math.max(...loads) - Math.min(...loads);
+  const precisionBonus = currentLevel === 4 && spread <= 10 ? 150 : 0;
+  const completionBonus = balanceBonus + speedBonus + dynamicBonus + precisionBonus;
   score += completionBonus;
   updateHudScoreAndTimer();
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
     sessionStatus.innerHTML = currentLevel === 1
       ? '<i class="tiny-dot"></i> LEVEL COMPLETE'
-      : currentLevel === 2
-        ? '<i class="tiny-dot"></i> LEVEL 2 COMPLETE'
-        : '<i class="tiny-dot"></i> LEVEL 3 COMPLETE';
+      : `<i class="tiny-dot"></i> LEVEL ${currentLevel} COMPLETE`;
   }
   renderStageGuide();
   updateSelectionFeedback();
+  const totalBalanceBonus = balanceBonus + precisionBonus;
   const completionMessage = currentLevel === 1
     ? `All five workloads are correctly distributed without overload. You earned ${completionBonus} bonus points. Level 2 is now unlocked!`
     : currentLevel === 2
       ? `Level 2 complete. All five advanced workloads were distributed across the cluster without exceeding 100% capacity. Final score: ${score} (+${completionBonus} bonus points, ${formatElapsedTime(elapsedSeconds)}). Level 3 is now unlocked!`
-      : `Level 3 complete! All six dynamic workloads were balanced across three shifting waves without overload. Final score: ${score} (+${dynamicBonus} surge, +${balanceBonus} balance, +${speedBonus} speed bonus in ${formatElapsedTime(elapsedSeconds)}).`;
+      : currentLevel === 3
+        ? `Level 3 complete! All six dynamic workloads were balanced across three shifting waves without overload. Final score: ${score} (+${dynamicBonus} surge, +${balanceBonus} balance, +${speedBonus} speed bonus in ${formatElapsedTime(elapsedSeconds)}). Level 4 Time Challenge is now unlocked!`
+        : `Level 4 Time Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${totalBalanceBonus} balanced distribution, +${speedBonus} time bonus).`;
   liveMessage.textContent = `Level complete. ${completionMessage}`;
   showLevelOverlay("complete", completionMessage);
   return true;
@@ -1332,9 +1467,13 @@ nextLevelButton.addEventListener("click", () => {
     beginLevelThree();
     return;
   }
+  if (currentLevel === 3) {
+    beginLevelFour();
+    return;
+  }
   showLevelOverlay(
     "next",
-    "You completed all three Cloud Balancer challenges! Replay Level 3 or return home to select any level.",
+    "You conquered all four Cloud Balancer challenges, including the Level 4 Time Challenge! Replay Level 4 or return home to select any level.",
   );
 });
 
@@ -1471,7 +1610,7 @@ gameCanvas.addEventListener("click", (event) => {
       updateServerStatus();
       renderStageGuide();
       if (!checkLevelOutcome()) {
-        checkLevelThreeDeadlock();
+        checkDynamicCapacityDeadlock();
       }
     } else {
       liveMessage.textContent =
