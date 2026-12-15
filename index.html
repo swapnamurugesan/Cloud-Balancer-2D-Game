@@ -36,9 +36,48 @@
           </span>
           <span class="brand__name">CLOUD<span> / </span>OPS</span>
         </a>
-        <div class="topbar__status">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span>NETWORK STATUS: <strong>STABLE</strong></span>
+        <div class="topbar__right">
+          <div class="topbar__status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>NETWORK STATUS: <strong>STABLE</strong></span>
+          </div>
+          <div class="sound-control">
+            <button
+              class="sound-button"
+              id="sound-settings-button"
+              type="button"
+              aria-expanded="false"
+              aria-controls="sound-panel"
+              aria-label="Sound settings"
+            >
+              <svg class="sound-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 8v4h3.5l4.5 3.5V4.5L6.5 8H3Zm11.2-1.8a5.5 5.5 0 0 1 0 7.6m-2.1-5.5a2.8 2.8 0 0 1 0 3.4" />
+              </svg>
+              <span id="sound-button-label">SOUND</span>
+            </button>
+            <div class="sound-panel" id="sound-panel" role="dialog" aria-label="Sound settings" hidden>
+              <div class="sound-panel__head">
+                <span>AUDIO MATRIX</span>
+                <button class="sound-panel__close" id="sound-close-button" type="button" aria-label="Close sound settings">✕</button>
+              </div>
+              <label class="sound-panel__row" for="volume-slider">
+                <span>VOLUME</span>
+                <strong id="volume-value">65%</strong>
+              </label>
+              <input
+                class="sound-panel__slider"
+                id="volume-slider"
+                type="range"
+                min="0"
+                max="100"
+                value="65"
+                aria-label="Master volume"
+              />
+              <button class="restart-button sound-panel__mute" id="sound-mute-button" type="button" aria-pressed="false">
+                MUTE AUDIO
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -317,28 +356,6 @@
             </button>
           </article>
         </div>
-        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
-          <div class="level-overlay__card">
-            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
-            <h2 id="pause-overlay-title">GAME PAUSED</h2>
-            <p class="level-overlay__message" id="pause-overlay-status">
-              Simulation suspended. Resume to continue from your exact cluster state.
-            </p>
-            <div class="level-overlay__actions">
-              <button class="start-button level-overlay__button" id="resume-button" type="button">
-                <span class="start-button__icon" aria-hidden="true">▶</span>
-                RESUME
-                <span class="start-button__arrow" aria-hidden="true">↗</span>
-              </button>
-              <button class="restart-button" id="pause-restart-button" type="button">
-                <span aria-hidden="true">↻</span> RESTART LEVEL
-              </button>
-              <button class="restart-button" id="pause-main-menu-button" type="button">
-                MAIN MENU
-              </button>
-            </div>
-          </div>
-        </div>
       </section>
 
       <section class="game-screen" id="game-screen" aria-labelledby="game-screen-title" hidden>
@@ -408,29 +425,7 @@
             <section class="challenge-guide" aria-labelledby="challenge-guide-title">
               <p class="challenge-guide__eyebrow" id="challenge-guide-title">LEVEL 1 BRIEFING</p>
               <div id="stage-guide" aria-live="polite"></div>
-              <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
-          <div class="level-overlay__card">
-            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
-            <h2 id="pause-overlay-title">GAME PAUSED</h2>
-            <p class="level-overlay__message" id="pause-overlay-status">
-              Simulation suspended. Resume to continue from your exact cluster state.
-            </p>
-            <div class="level-overlay__actions">
-              <button class="start-button level-overlay__button" id="resume-button" type="button">
-                <span class="start-button__icon" aria-hidden="true">▶</span>
-                RESUME
-                <span class="start-button__arrow" aria-hidden="true">↗</span>
-              </button>
-              <button class="restart-button" id="pause-restart-button" type="button">
-                <span aria-hidden="true">↻</span> RESTART LEVEL
-              </button>
-              <button class="restart-button" id="pause-main-menu-button" type="button">
-                MAIN MENU
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
+            </section>
             <ol class="instructions__list">
               <li><span>01</span> Distribute incoming workloads across available servers.</li>
               <li><span>02</span> Monitor server health and watch for rising load.</li>

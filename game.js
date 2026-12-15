@@ -1,6 +1,13 @@
 const startButton = document.querySelector("#start-button");
 const liveMessage = document.querySelector("#live-message");
 const shell = document.querySelector(".shell");
+const soundSettingsButton = document.querySelector("#sound-settings-button");
+const soundButtonLabel = document.querySelector("#sound-button-label");
+const soundPanel = document.querySelector("#sound-panel");
+const soundCloseButton = document.querySelector("#sound-close-button");
+const volumeSlider = document.querySelector("#volume-slider");
+const volumeValue = document.querySelector("#volume-value");
+const soundMuteButton = document.querySelector("#sound-mute-button");
 const gameScreen = document.querySelector("#game-screen");
 const gameTitle = document.querySelector("#game-screen-title");
 const restartButton = document.querySelector("#restart-button");
@@ -74,10 +81,294 @@ let levelThreeUnlocked = false;
 let levelFourUnlocked = false;
 let levelFiveUnlocked = false;
 const PROGRESS_STORAGE_KEY = "cloudBalancerProgress_v1";
+const AUDIO_STORAGE_KEY = "cloudBalancerAudio_v1";
 const levelStars = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 const levelBestScores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 const levelFourTimeLimit = 45;
 const levelFiveTimeLimit = 50;
+
+const audioState = {
+  ctx: null,
+  masterGain: null,
+  musicGain: null,
+  sfxGain: null,
+  volume: 0.65,
+  muted: false,
+  musicIntervalId: null,
+  musicPlaying: false,
+  stepIndex: 0,
+  lastWarningAt: -1,
+};
+
+function loadAudioSettings() {
+  try {
+    const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.volume === "number" && Number.isFinite(parsed.volume)) {
+      audioState.volume = Math.min(1, Math.max(0, parsed.volume));
+    }
+    if (typeof parsed?.muted === "boolean") {
+      audioState.muted = parsed.muted;
+    }
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+function saveAudioSettings() {
+  try {
+    window.localStorage.setItem(
+      AUDIO_STORAGE_KEY,
+      JSON.stringify({ volume: audioState.volume, muted: audioState.muted }),
+    );
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+function applyAudioGain() {
+  if (!audioState.ctx || !audioState.masterGain) {
+    return;
+  }
+  const target = audioState.muted ? 0 : audioState.volume;
+  audioState.masterGain.gain.setTargetAtTime(target, audioState.ctx.currentTime, 0.02);
+}
+
+function ensureAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return null;
+  }
+  if (!audioState.ctx) {
+    audioState.ctx = new AudioCtx();
+    audioState.masterGain = audioState.ctx.createGain();
+    audioState.musicGain = audioState.ctx.createGain();
+    audioState.sfxGain = audioState.ctx.createGain();
+    audioState.musicGain.gain.value = 0.32;
+    audioState.sfxGain.gain.value = 0.72;
+    audioState.musicGain.connect(audioState.masterGain);
+    audioState.sfxGain.connect(audioState.masterGain);
+    audioState.masterGain.connect(audioState.ctx.destination);
+    applyAudioGain();
+  }
+  if (audioState.ctx.state === "suspended") {
+    audioState.ctx.resume().catch(() => {});
+  }
+  return audioState.ctx;
+}
+
+function scheduleSynthTone(destination, freq, startTime, duration, type, peakGain, endFreq = null, filterCutoff = null) {
+  const ctx = audioState.ctx;
+  if (!ctx || !destination) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startTime);
+  if (endFreq !== null) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), startTime + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.02, duration * 0.25));
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  if (filterCutoff) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(filterCutoff, startTime);
+    osc.connect(filter);
+    filter.connect(gain);
+  } else {
+    osc.connect(gain);
+  }
+  gain.connect(destination);
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.02);
+}
+
+function playMusicStep() {
+  if (!audioState.musicPlaying || isPaused || levelFinished || gameScreen.hidden) {
+    return;
+  }
+  const ctx = ensureAudioContext();
+  if (!ctx || !audioState.musicGain) {
+    return;
+  }
+  const now = ctx.currentTime + 0.02;
+  const step = audioState.stepIndex % 32;
+  const bassRoots = [55, 43.65, 65.41, 49.0]; // A1, F1, C2, G1
+  const barIndex = Math.floor(step / 8);
+  const root = bassRoots[barIndex];
+
+  // Driving futuristic synth bass pulse
+  const bassFreq = step % 2 === 0 ? root : root * 1.5;
+  scheduleSynthTone(audioState.musicGain, bassFreq, now, 0.22, "sawtooth", 0.22, null, 340);
+
+  // Cyber arpeggio pluck
+  const arpOffsets = [4, 4.8, 6, 7.2, 6, 4.8, 4, 8];
+  const arpFreq = root * arpOffsets[step % 8];
+  scheduleSynthTone(audioState.musicGain, arpFreq, now, 0.19, "triangle", 0.11, null, 1800);
+
+  // Atmospheric shimmer pad on bar downbeat
+  if (step % 8 === 0) {
+    scheduleSynthTone(audioState.musicGain, root * 2, now, 1.85, "sine", 0.09, null, null);
+    scheduleSynthTone(audioState.musicGain, root * 3, now, 1.85, "sine", 0.06, null, null);
+  }
+
+  // Crisp offbeat electronic tick
+  if (step % 2 === 1) {
+    scheduleSynthTone(audioState.musicGain, 2600, now, 0.035, "triangle", 0.03, 900, 3200);
+  }
+
+  audioState.stepIndex = (audioState.stepIndex + 1) % 32;
+}
+
+function startBackgroundMusic(resetStep = true) {
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  stopBackgroundMusic(false);
+  if (resetStep) {
+    audioState.stepIndex = 0;
+  }
+  audioState.musicPlaying = true;
+  playMusicStep();
+  audioState.musicIntervalId = window.setInterval(playMusicStep, 265);
+}
+
+function pauseBackgroundMusic() {
+  audioState.musicPlaying = false;
+  if (audioState.musicIntervalId !== null) {
+    window.clearInterval(audioState.musicIntervalId);
+    audioState.musicIntervalId = null;
+  }
+  if (audioState.ctx && audioState.ctx.state === "running") {
+    audioState.ctx.suspend().catch(() => {});
+  }
+}
+
+function resumeBackgroundMusic() {
+  if (levelFinished || isPaused || gameScreen.hidden) {
+    return;
+  }
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  startBackgroundMusic(false);
+}
+
+function stopBackgroundMusic(resetStep = true) {
+  audioState.musicPlaying = false;
+  if (audioState.musicIntervalId !== null) {
+    window.clearInterval(audioState.musicIntervalId);
+    audioState.musicIntervalId = null;
+  }
+  if (resetStep) {
+    audioState.stepIndex = 0;
+  }
+}
+
+function playSfx(type) {
+  if (audioState.muted || audioState.volume <= 0) {
+    return;
+  }
+  const ctx = ensureAudioContext();
+  if (!ctx || !audioState.sfxGain) {
+    return;
+  }
+  const now = ctx.currentTime + 0.01;
+  if (type === "select") {
+    scheduleSynthTone(audioState.sfxGain, 540, now, 0.09, "triangle", 0.24, 840, 2400);
+  } else if (type === "assign") {
+    scheduleSynthTone(audioState.sfxGain, 523.25, now, 0.12, "triangle", 0.26, null, 2800);
+    scheduleSynthTone(audioState.sfxGain, 783.99, now + 0.06, 0.16, "sine", 0.24, null, null);
+  } else if (type === "warning") {
+    audioState.lastWarningAt = ctx.currentTime;
+    scheduleSynthTone(audioState.sfxGain, 330, now, 0.13, "sawtooth", 0.26, 210, 950);
+    scheduleSynthTone(audioState.sfxGain, 310, now + 0.15, 0.14, "sawtooth", 0.24, 190, 900);
+  } else if (type === "complete") {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      scheduleSynthTone(audioState.sfxGain, freq, now + idx * 0.08, 0.28, "triangle", 0.24, null, 3200);
+    });
+  } else if (type === "fail") {
+    const offset = ctx.currentTime - audioState.lastWarningAt < 0.25 ? 0.24 : 0;
+    scheduleSynthTone(audioState.sfxGain, 340, now + offset, 0.18, "sawtooth", 0.26, 170, 820);
+    scheduleSynthTone(audioState.sfxGain, 170, now + offset + 0.16, 0.26, "sawtooth", 0.24, 85, 600);
+  }
+}
+
+function updateSoundUi() {
+  const percent = Math.round(audioState.volume * 100);
+  if (volumeSlider) {
+    volumeSlider.value = String(percent);
+  }
+  if (volumeValue) {
+    volumeValue.textContent = audioState.muted ? "MUTED" : `${percent}%`;
+  }
+  if (soundMuteButton) {
+    soundMuteButton.textContent = audioState.muted ? "UNMUTE AUDIO" : "MUTE AUDIO";
+    soundMuteButton.setAttribute("aria-pressed", String(audioState.muted));
+  }
+  if (soundSettingsButton) {
+    soundSettingsButton.classList.toggle("is-muted", audioState.muted);
+  }
+  if (soundButtonLabel) {
+    soundButtonLabel.textContent = audioState.muted ? "MUTED" : "SOUND";
+  }
+}
+
+loadAudioSettings();
+updateSoundUi();
+
+if (soundSettingsButton && soundPanel) {
+  soundSettingsButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const nextOpen = soundPanel.hidden;
+    soundPanel.hidden = !nextOpen;
+    soundSettingsButton.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen && volumeSlider) {
+      volumeSlider.focus();
+    }
+  });
+}
+if (soundCloseButton && soundPanel && soundSettingsButton) {
+  soundCloseButton.addEventListener("click", () => {
+    soundPanel.hidden = true;
+    soundSettingsButton.setAttribute("aria-expanded", "false");
+    soundSettingsButton.focus();
+  });
+}
+if (volumeSlider) {
+  volumeSlider.addEventListener("input", () => {
+    const value = Number(volumeSlider.value) / 100;
+    audioState.volume = Math.min(1, Math.max(0, value));
+    if (audioState.volume > 0 && audioState.muted) {
+      audioState.muted = false;
+    }
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+  });
+}
+if (soundMuteButton) {
+  soundMuteButton.addEventListener("click", () => {
+    audioState.muted = !audioState.muted;
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+  });
+}
+document.addEventListener("click", (event) => {
+  if (
+    soundPanel &&
+    !soundPanel.hidden &&
+    soundSettingsButton &&
+    !soundPanel.contains(event.target) &&
+    !soundSettingsButton.contains(event.target)
+  ) {
+    soundPanel.hidden = true;
+    soundSettingsButton.setAttribute("aria-expanded", "false");
+  }
+});
 
 function getTimeLimitForLevel(level) {
   if (level === 4) return levelFourTimeLimit;
@@ -1104,6 +1395,7 @@ function updateLevelSelectLock() {
 function openLevelSelectScreen() {
   stopPlayfieldAnimation();
   stopLevelTimer();
+  stopBackgroundMusic();
   isPaused = false;
   pausedAt = 0;
   totalPausedMs = 0;
@@ -1275,6 +1567,7 @@ function beginLevel(level) {
     sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION ACTIVE';
   }
   startLevelTimer();
+  startBackgroundMusic(true);
   drawPlayfield(getGameTime());
   if (!reducedMotion.matches && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
@@ -1332,6 +1625,7 @@ updateLevelSelectLock();
 restartButton.addEventListener("click", () => {
   stopPlayfieldAnimation();
   stopLevelTimer();
+  stopBackgroundMusic();
   resetLevelState(currentLevel);
   gameScreen.hidden = true;
   if (levelSelectScreen) {
@@ -1554,6 +1848,7 @@ function pauseGame() {
   pausedTickRemainingMs = Math.max(50, Math.min(1000, nextTimerTickAt - pausedAt));
   stopPlayfieldAnimation();
   stopLevelTimer();
+  pauseBackgroundMusic();
   drawPlayfield(pausedAt);
 
   const sessionStatus = document.querySelector(".game-screen__session");
@@ -1604,6 +1899,7 @@ function resumeGame() {
     sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION ACTIVE';
   }
   startLevelTimer(false);
+  resumeBackgroundMusic();
   drawPlayfield(now);
   if (!reducedMotion.matches && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
@@ -1759,6 +2055,8 @@ function failLevel(message) {
   }
   stopPlayfieldAnimation();
   stopLevelTimer();
+  stopBackgroundMusic();
+  playSfx("fail");
   selectedWorkload = -1;
   selectedServer = -1;
   const sessionStatus = document.querySelector(".game-screen__session");
@@ -1866,6 +2164,8 @@ function checkLevelOutcome() {
   }
   stopPlayfieldAnimation();
   stopLevelTimer();
+  stopBackgroundMusic();
+  playSfx("complete");
 
   const timeLimit = getTimeLimitForLevel(currentLevel);
   const remainingSeconds = timeLimit > 0 ? Math.max(0, timeLimit - elapsedSeconds) : 0;
@@ -2048,6 +2348,7 @@ gameCanvas.addEventListener("click", (event) => {
       if (currentLevel === 1 && workload.targetServer !== serverIndex) {
         liveMessage.textContent =
           `Incorrect target. ${workload.value} belongs on Server ${serverStructures[workload.targetServer].id}, ${serverStructures[workload.targetServer].name}. Try again.`;
+        playSfx("warning");
         updateSelectionFeedback();
         drawPlayfield(getGameTime());
         return;
@@ -2059,6 +2360,7 @@ gameCanvas.addEventListener("click", (event) => {
         collisionFlashUntil = server.warningUntil;
         const warning =
           `Overload warning: Server ${server.id}, ${server.name} is full.`;
+        playSfx("warning");
         updateServerStatus();
         updateSelectionFeedback();
         drawPlayfield(getGameTime());
@@ -2071,6 +2373,7 @@ gameCanvas.addEventListener("click", (event) => {
         server.warningUntil = getGameTime() + 1800;
         collisionFlashIndex = serverIndex;
         collisionFlashUntil = server.warningUntil;
+        playSfx("warning");
         updateServerStatus();
         updateSelectionFeedback();
         drawPlayfield(getGameTime());
@@ -2103,7 +2406,13 @@ gameCanvas.addEventListener("click", (event) => {
         `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is ${server.load} percent (${state}).`;
       updateServerStatus();
       renderStageGuide();
-      if (!checkLevelOutcome()) {
+      const outcomeHandled = checkLevelOutcome();
+      if (!outcomeHandled) {
+        if (server.load >= 85) {
+          playSfx("warning");
+        } else {
+          playSfx("assign");
+        }
         checkDynamicCapacityDeadlock();
       }
     } else {
@@ -2132,6 +2441,7 @@ gameCanvas.addEventListener("click", (event) => {
     selectedWorkload = workloadIndex;
     selectedServer = -1;
     const workload = workloads[workloadIndex];
+    playSfx("select");
     liveMessage.textContent =
       `Workload ${workload.value} selected. Choose Server 01, Server 02, or Server 03.`;
     updateSelectionFeedback();
