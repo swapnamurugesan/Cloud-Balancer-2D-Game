@@ -59,6 +59,24 @@
             <span id="button-label">START GAME</span>
             <span class="start-button__arrow" aria-hidden="true">↗</span>
           </button>
+          <details class="level-select" id="level-select">
+            <summary id="level-select-summary">LEVEL SELECT · 02 LOCKED</summary>
+            <div class="level-select__options">
+              <button class="level-select__option" id="level-one-select" type="button">
+                LEVEL 01 · BASIC — PLAY
+              </button>
+              <button
+                class="level-select__option"
+                id="level-two-select"
+                type="button"
+                disabled
+                aria-label="Level 2 locked. Complete Level 1 to unlock."
+              >
+                LEVEL 02 · ADVANCED — LOCKED
+              </button>
+            </div>
+            <p class="level-select__hint" id="level-select-hint">Complete Level 1 to unlock the advanced challenge.</p>
+          </details>
           <p class="hero__hint"><span>↵</span> PRESS TO INITIALIZE</p>
         </div>
 

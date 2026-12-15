@@ -277,6 +277,67 @@ h1 span {
   color: #8a9ab8;
 }
 
+.level-select {
+  width: min(100%, 340px);
+  margin-top: 13px;
+  color: #aebbd3;
+}
+
+.level-select summary {
+  width: fit-content;
+  color: var(--cyan);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  list-style-position: inside;
+}
+
+.level-select__options {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.level-select__option {
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid rgb(101 230 255 / 28%);
+  border-radius: 4px;
+  background: rgb(17 31 59 / 78%);
+  color: #dceaff;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-align: left;
+}
+
+.level-select__option:not(:disabled):hover {
+  border-color: rgb(101 230 255 / 72%);
+  background: rgb(50 176 227 / 15%);
+}
+
+.level-select__option:focus-visible,
+.level-select summary:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.level-select__option:disabled {
+  border-color: rgb(139 160 204 / 14%);
+  color: #77839c;
+  cursor: not-allowed;
+}
+
+.level-select__hint {
+  margin: 8px 0 0;
+  color: #687694;
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
 .visual {
   position: relative;
   width: min(100%, 620px);
@@ -977,6 +1038,7 @@ h1 span {
   z-index: 5;
   display: grid;
   padding: 24px;
+  overflow-y: auto;
   place-items: center;
   background: rgb(5 9 23 / 82%);
   inset: 0;
@@ -1022,6 +1084,10 @@ h1 span {
 
 .level-overlay__button {
   min-width: 190px;
+}
+
+.level-overlay__actions .restart-button {
+  padding: 0 16px;
 }
 
 @keyframes trace-in {

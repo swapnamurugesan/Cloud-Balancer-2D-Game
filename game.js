@@ -12,6 +12,16 @@ const retryLevelButton = document.querySelector("#retry-level-button");
 const replayLevelButton = document.querySelector("#replay-level-button");
 const returnHomeButton = document.querySelector("#return-home-button");
 const stageGuide = document.querySelector("#stage-guide");
+const challengeTitle = document.querySelector("#challenge-guide-title");
+const levelOverlayEyebrow = document.querySelector(
+  "#level-overlay .eyebrow",
+);
+const levelValue = document.querySelector(".hud__item:first-child .hud__value");
+const levelOneSelectButton = document.querySelector("#level-one-select");
+const levelTwoSelectButton = document.querySelector("#level-two-select");
+const levelSelectHint = document.querySelector("#level-select-hint");
+const levelSelectSummary = document.querySelector("#level-select-summary");
+const levelSelect = document.querySelector("#level-select");
 const gameCanvas = document.querySelector("#game-canvas");
 const canvasContext = gameCanvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -34,6 +44,8 @@ let levelFinished = false;
 let collisionFlashIndex = -1;
 let collisionFlashUntil = 0;
 let currentStageIndex = 0;
+let currentLevel = 1;
+let levelTwoUnlocked = false;
 const levelOneStages = [
   {
     name: "STAGE 1 / SOURCE ROUTING",
@@ -44,6 +56,20 @@ const levelOneStages = [
     name: "STAGE 2 / BALANCED DELIVERY",
     instruction: "Route the remaining packets to their marked destinations.",
     workloadIndices: [2, 3, 4],
+  },
+];
+const levelTwoStages = [
+  {
+    name: "STAGE 1 / ADVANCED INTAKE",
+    instruction:
+      "Distribute the first three high-volume packets across the three servers without exceeding 100% capacity.",
+    workloadIndices: [0, 1, 2],
+  },
+  {
+    name: "STAGE 2 / CAPACITY LOCK",
+    instruction:
+      "Distribute the final two packets into servers with enough remaining capacity.",
+    workloadIndices: [3, 4],
   },
 ];
 const serverStructures = [
@@ -58,6 +84,21 @@ const workloads = [
   { value: "12 MB", units: 18, accent: "#57e6bf", shape: "ring", size: 15, destination: 0, targetServer: 0, phase: 4.1, assigned: false, assignmentStart: 0 },
   { value: "640 KB", units: 12, accent: "#ff91d7", shape: "stack", size: 17, destination: 2, targetServer: 2, phase: 5.4, assigned: false, assignmentStart: 0 },
 ];
+const levelOneStartingLoads = [38, 62, 24];
+const levelOneWorkloadConfig = workloads.map(({ value, units, targetServer }) => ({
+  value,
+  units,
+  targetServer,
+}));
+const levelTwoStartingLoads = [57, 48, 54];
+const levelTwoWorkloadConfig = [
+  { value: "1.2 MB", units: 32, targetServer: 0 },
+  { value: "640 KB", units: 25, targetServer: 1 },
+  { value: "8.5 MB", units: 24, targetServer: 2 },
+  { value: "2.4 MB", units: 20, targetServer: 1 },
+  { value: "16 MB", units: 18, targetServer: 2 },
+];
+let currentStages = levelOneStages;
 let serverHitAreas = [];
 let workloadHitAreas = [];
 let serverCollisionAreas = [];
@@ -433,16 +474,20 @@ function drawPlayfield(time = 0) {
         canvasContext.globalAlpha = packetAlpha;
       }
 
+      const badgeLabel = currentLevel === 2
+        ? `${workload.value} +${workload.units}%`
+        : workload.value;
+      const badgeWidth = currentLevel === 2 ? 64 : 48;
       canvasContext.shadowBlur = 0;
       canvasContext.fillStyle = "rgba(8, 17, 36, 0.9)";
       canvasContext.beginPath();
-      canvasContext.roundRect(packetX - 24, packetY + packetSize + 7, 48, 13, 3);
+      canvasContext.roundRect(packetX - badgeWidth / 2, packetY + packetSize + 7, badgeWidth, 13, 3);
       canvasContext.fill();
       canvasContext.strokeStyle = `${workload.accent}99`;
       canvasContext.stroke();
       canvasContext.fillStyle = "#dbe9ff";
       canvasContext.font = '700 7px "DM Mono", monospace';
-      canvasContext.fillText(workload.value, packetX, packetY + packetSize + 16);
+      canvasContext.fillText(badgeLabel, packetX, packetY + packetSize + 16);
       canvasContext.restore();
 
       canvasContext.fillStyle = workload.accent;
@@ -681,7 +726,39 @@ function stopPlayfieldAnimation() {
   }
 }
 
-function resetLevelOneState() {
+function updateLevelSelectLock() {
+  if (!levelTwoSelectButton) {
+    return;
+  }
+  levelTwoSelectButton.disabled = !levelTwoUnlocked;
+  levelTwoSelectButton.textContent = levelTwoUnlocked
+    ? "LEVEL 02 · ADVANCED — UNLOCKED"
+    : "LEVEL 02 · ADVANCED — LOCKED";
+  levelTwoSelectButton.setAttribute(
+    "aria-label",
+    levelTwoUnlocked
+      ? "Start Level 2 Advanced Balancing Challenge"
+      : "Level 2 locked. Complete Level 1 to unlock.",
+  );
+  if (levelSelectSummary) {
+    levelSelectSummary.textContent = levelTwoUnlocked
+      ? "LEVEL SELECT · 02 UNLOCKED"
+      : "LEVEL SELECT · 02 LOCKED";
+  }
+  if (levelSelectHint) {
+    levelSelectHint.textContent = levelTwoUnlocked
+      ? "Level 2 unlocked. Select it here or continue from the Level 1 completion screen."
+      : "Complete Level 1 to unlock the advanced challenge.";
+  }
+}
+
+function resetLevelState(level) {
+  currentLevel = level;
+  currentStages = level === 2 ? levelTwoStages : levelOneStages;
+  const startingLoads =
+    level === 2 ? levelTwoStartingLoads : levelOneStartingLoads;
+  const workloadConfig =
+    level === 2 ? levelTwoWorkloadConfig : levelOneWorkloadConfig;
   score = 0;
   elapsedSeconds = 0;
   levelFinished = false;
@@ -692,15 +769,16 @@ function resetLevelOneState() {
   hoveredServer = -1;
   collisionFlashIndex = -1;
   collisionFlashUntil = 0;
-  serverStructures.forEach((server) => {
+  serverStructures.forEach((server, index) => {
+    server.load = startingLoads[index];
     server.bonusAwarded = false;
     server.overloaded = false;
     server.warningUntil = 0;
   });
-  serverStructures[0].load = 38;
-  serverStructures[1].load = 62;
-  serverStructures[2].load = 24;
   workloads.forEach((workload, index) => {
+    workload.value = workloadConfig[index].value;
+    workload.units = workloadConfig[index].units;
+    workload.targetServer = workloadConfig[index].targetServer;
     workload.assigned = false;
     workload.scoreAwarded = false;
     workload.assignmentStart = 0;
@@ -713,14 +791,30 @@ function resetLevelOneState() {
   if (nextLevelButton) nextLevelButton.hidden = false;
   if (retryLevelButton) retryLevelButton.hidden = true;
   if (replayLevelButton) replayLevelButton.hidden = true;
+  if (levelValue) levelValue.textContent = String(level).padStart(2, "0");
+  if (challengeTitle) challengeTitle.textContent = `LEVEL ${level} BRIEFING`;
+  if (levelOverlayEyebrow) {
+    levelOverlayEyebrow.innerHTML =
+      `<span>LEVEL ${level}</span> &nbsp; BALANCING CHALLENGE`;
+  }
+  if (replayLevelButton) {
+    replayLevelButton.textContent = `PLAY LEVEL ${level} AGAIN`;
+  }
   renderStageGuide();
   updateSelectionFeedback();
   updateServerStatus();
   updateHudScoreAndTimer();
 }
 
-function beginLevelOne() {
-  resetLevelOneState();
+function beginLevel(level) {
+  if (level === 2 && !levelTwoUnlocked) {
+    liveMessage.textContent = "Complete Level 1 to unlock Level 2.";
+    return;
+  }
+  resetLevelState(level);
+  if (levelSelect) {
+    levelSelect.open = false;
+  }
   gameScreen.hidden = false;
   shell.classList.add("is-playing");
   const sessionStatus = document.querySelector(".game-screen__session");
@@ -734,16 +828,28 @@ function beginLevelOne() {
   }
   updateServerStatus();
   gameTitle.focus();
-  liveMessage.textContent =
-    "Level 1 started. Stage 1 of 2: select 128 KB for Server 01 EDGE, then 4.8 MB for Server 03 BACKUP.";
+  liveMessage.textContent = level === 1
+    ? "Level 1 started. Stage 1 of 2: select 128 KB for Server 01 EDGE, then 4.8 MB for Server 03 BACKUP."
+    : "Level 2 started. Stage 1 of 2: distribute 1.2 MB (+32%), 640 KB (+25%), and 8.5 MB (+24%) across the three servers without exceeding 100% capacity.";
+}
+
+function beginLevelOne() {
+  beginLevel(1);
+}
+
+function beginLevelTwo() {
+  beginLevel(2);
 }
 
 startButton.addEventListener("click", beginLevelOne);
+levelOneSelectButton.addEventListener("click", beginLevelOne);
+levelTwoSelectButton.addEventListener("click", beginLevelTwo);
+updateLevelSelectLock();
 
 restartButton.addEventListener("click", () => {
   stopPlayfieldAnimation();
   stopLevelTimer();
-  resetLevelOneState();
+  resetLevelState(currentLevel);
   gameScreen.hidden = true;
   shell.classList.remove("is-playing");
   levelFinished = true;
@@ -784,15 +890,15 @@ function updateSelectionFeedback() {
     return;
   }
   if (selectedWorkload >= 0) {
-    packetStatus.innerHTML =
-      `${workloads[selectedWorkload].value} SELECTED · SERVER ${String(workloads[selectedWorkload].targetServer + 1).padStart(2, "0")} TARGET ` +
-      '<i class="playfield__signal"></i>';
+    packetStatus.innerHTML = currentLevel === 1
+      ? `${workloads[selectedWorkload].value} SELECTED · SERVER ${String(workloads[selectedWorkload].targetServer + 1).padStart(2, "0")} TARGET <i class="playfield__signal"></i>`
+      : `${workloads[selectedWorkload].value} (+${workloads[selectedWorkload].units}%) SELECTED · CHOOSE SERVER <i class="playfield__signal"></i>`;
   } else if (selectedServer >= 0) {
     packetStatus.innerHTML =
       `SERVER ${serverStructures[selectedServer].id} SELECTED ` +
       '<i class="playfield__signal"></i>';
   } else {
-    const stage = levelOneStages[currentStageIndex];
+    const stage = currentStages[currentStageIndex];
     const remaining = stage
       ? stage.workloadIndices.filter((index) => !workloads[index].assigned).length
       : 0;
@@ -806,11 +912,13 @@ function renderStageGuide() {
   if (!stageGuide) {
     return;
   }
-  const stage = levelOneStages[currentStageIndex];
+  const stage = currentStages[currentStageIndex];
   if (!stage) {
     stageGuide.innerHTML =
       '<p class="challenge-guide__eyebrow">ALL STAGES COMPLETE</p>' +
-      "<p>All five workloads are correctly routed. Every server remains at or below 100% capacity.</p>";
+      (currentLevel === 1
+        ? "<p>All five workloads are correctly routed. Every server remains at or below 100% capacity.</p>"
+        : "<p>Level 2: all five advanced workloads are correctly routed. Every server remains at or below 100% capacity.</p>");
     return;
   }
   const tasks = stage.workloadIndices
@@ -819,15 +927,22 @@ function renderStageGuide() {
       const server = serverStructures[workload.targetServer];
       const state = workload.assigned ? "task-item--complete" : "";
       const check = workload.assigned ? "✓" : String(taskIndex + 1).padStart(2, "0");
-      return `<li class="${state}"><span>${check}</span><strong>${workload.value} (+${workload.units}%)</strong><small>Server ${server.id} · ${server.name} · max ${server.capacity}%</small></li>`;
+      const route = currentLevel === 1
+        ? `Target: Server ${server.id} · ${server.name} · max ${server.capacity}%`
+        : `Requires +${workload.units}% load · Any server ≤ ${server.capacity}%`;
+      return `<li class="${state}"><span>${check}</span><strong>${workload.value} (+${workload.units}%)</strong><small>${route}</small></li>`;
     })
     .join("");
   stageGuide.innerHTML =
-    `<p class="challenge-guide__eyebrow">STAGE ${currentStageIndex + 1} OF ${levelOneStages.length} · ${stage.name}</p>` +
+    `<p class="challenge-guide__eyebrow">STAGE ${currentStageIndex + 1} OF ${currentStages.length} · ${stage.name}</p>` +
     `<p>${stage.instruction}</p>` +
-    '<p class="challenge-guide__steps">1. Tap a packet. 2. Tap its target server.</p>' +
+    (currentLevel === 1
+      ? '<p class="challenge-guide__steps">1. Tap a packet. 2. Tap its target server.</p>'
+      : '<p class="challenge-guide__steps">1. Tap a packet. 2. Choose a server with enough headroom.</p>') +
     `<ol class="challenge-guide__tasks">${tasks}</ol>` +
-    '<p class="challenge-guide__limit">Capacity limit: 100% per server. Wrong targets do not receive the workload.</p>';
+    (currentLevel === 1
+      ? '<p class="challenge-guide__limit">Capacity limit: 100% per server. Wrong targets do not receive the workload.</p>'
+      : '<p class="challenge-guide__limit">Use all three servers. Stay at or below 100% capacity; an overload attempt fails the challenge.</p>');
 }
 
 function formatElapsedTime(totalSeconds) {
@@ -914,14 +1029,22 @@ function showLevelOverlay(state, message) {
   levelOverlay.dataset.state = state;
   levelOverlayTitle.textContent =
     state === "complete"
-      ? "LEVEL COMPLETE"
+      ? currentLevel === 1
+        ? "LEVEL COMPLETE"
+        : "LEVEL 2 COMPLETE"
       : state === "failed"
         ? "LEVEL FAILED"
-        : "LEVEL 2 INCOMING";
+        : currentLevel === 1
+          ? "LEVEL 2 UNLOCKED"
+          : "NEXT CHALLENGE";
   levelOverlayMessage.textContent = message;
   nextLevelButton.hidden = state !== "complete";
-  retryLevelButton.hidden = state !== "failed";
+  retryLevelButton.hidden = state !== "failed" && state !== "complete";
   replayLevelButton.hidden = state !== "next";
+  if (levelOverlayEyebrow) {
+    levelOverlayEyebrow.innerHTML =
+      `<span>LEVEL ${currentLevel}</span> &nbsp; BALANCING CHALLENGE`;
+  }
   const focusTarget =
     state === "failed"
       ? retryLevelButton
@@ -947,21 +1070,25 @@ function failLevel(message) {
   updateSelectionFeedback();
   updateHudScoreAndTimer();
   liveMessage.textContent = message;
-  showLevelOverlay("failed", `${message} Retry Level 1 to restore the initial server loads.`);
+  showLevelOverlay(
+    "failed",
+    `${message} Retry Level ${currentLevel} to restore the initial server loads.`,
+  );
 }
 
 function checkLevelOutcome() {
-  const stage = levelOneStages[currentStageIndex];
+  const stage = currentStages[currentStageIndex];
   if (!stage || !stage.workloadIndices.every((index) => workloads[index].assigned)) {
     return false;
   }
 
-  if (currentStageIndex < levelOneStages.length - 1) {
+  if (currentStageIndex < currentStages.length - 1) {
     currentStageIndex += 1;
     renderStageGuide();
     updateSelectionFeedback();
-    liveMessage.textContent =
-      "Stage 1 complete. Stage 2 unlocked: route 256 KB and 640 KB to Server 03 BACKUP, and 12 MB to Server 01 EDGE.";
+    liveMessage.textContent = currentLevel === 1
+      ? "Stage 1 complete. Stage 2 unlocked: route 256 KB and 640 KB to Server 03 BACKUP, and 12 MB to Server 01 EDGE."
+      : "Stage 1 complete. Stage 2 unlocked: distribute 2.4 MB (+20%) and 16 MB (+18%) across servers without exceeding 100% capacity.";
     return true;
   }
 
@@ -971,6 +1098,10 @@ function checkLevelOutcome() {
   levelFinished = true;
   stopPlayfieldAnimation();
   stopLevelTimer();
+  if (currentLevel === 1) {
+    levelTwoUnlocked = true;
+    updateLevelSelectLock();
+  }
   const balanceBonus = getBalancedBonus();
   const speedBonus = Math.max(0, 300 - elapsedSeconds * 2);
   const completionBonus = balanceBonus + speedBonus;
@@ -978,25 +1109,31 @@ function checkLevelOutcome() {
   updateHudScoreAndTimer();
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
-    sessionStatus.innerHTML = '<i class="tiny-dot"></i> LEVEL COMPLETE';
+    sessionStatus.innerHTML = currentLevel === 1
+      ? '<i class="tiny-dot"></i> LEVEL COMPLETE'
+      : '<i class="tiny-dot"></i> LEVEL 2 COMPLETE';
   }
   renderStageGuide();
   updateSelectionFeedback();
-  const completionMessage =
-    `All five workloads are correctly distributed without overload. ` +
-    `You earned ${completionBonus} bonus points.`;
+  const completionMessage = currentLevel === 1
+    ? `All five workloads are correctly distributed without overload. You earned ${completionBonus} bonus points. Level 2 is now unlocked!`
+    : `Level 2 complete. All five advanced workloads were distributed across the cluster without exceeding 100% capacity. Final score: ${score} (+${completionBonus} bonus points, ${formatElapsedTime(elapsedSeconds)}).`;
   liveMessage.textContent = `Level complete. ${completionMessage}`;
   showLevelOverlay("complete", completionMessage);
   return true;
 }
 
-retryLevelButton.addEventListener("click", beginLevelOne);
-replayLevelButton.addEventListener("click", beginLevelOne);
+retryLevelButton.addEventListener("click", () => beginLevel(currentLevel));
+replayLevelButton.addEventListener("click", () => beginLevel(currentLevel));
 returnHomeButton.addEventListener("click", () => restartButton.click());
 nextLevelButton.addEventListener("click", () => {
+  if (currentLevel === 1) {
+    beginLevelTwo();
+    return;
+  }
   showLevelOverlay(
     "next",
-    "Level 1 is complete. Level 2 will be available in a future challenge.",
+    "Level 2 is complete. More advanced balancing challenges will be available in a future update.",
   );
 });
 
@@ -1058,7 +1195,13 @@ gameCanvas.addEventListener("click", (event) => {
       point.y <= area.bottom,
   );
 
-  if (serverIndex !== -1) {
+  const prioritizeWorkload =
+    selectedWorkload === -1 &&
+    workloadIndex !== -1 &&
+    !workloads[workloadIndex].assigned &&
+    currentStages[currentStageIndex]?.workloadIndices.includes(workloadIndex);
+
+  if (serverIndex !== -1 && !prioritizeWorkload) {
     selectedServer = serverIndex;
     const server = serverStructures[serverIndex];
     if (selectedWorkload >= 0) {
@@ -1068,7 +1211,7 @@ gameCanvas.addEventListener("click", (event) => {
           `Assignment error: ${workload.value} is already assigned.`;
         return;
       }
-      if (workload.targetServer !== serverIndex) {
+      if (currentLevel === 1 && workload.targetServer !== serverIndex) {
         liveMessage.textContent =
           `Incorrect target. ${workload.value} belongs on Server ${serverStructures[workload.targetServer].id}, ${serverStructures[workload.targetServer].name}. Try again.`;
         updateSelectionFeedback();
@@ -1090,6 +1233,7 @@ gameCanvas.addEventListener("click", (event) => {
       }
       if (server.load + workload.units > server.capacity) {
         const attemptedLoad = server.load + workload.units;
+        server.overloaded = true;
         server.warningUntil = performance.now() + 1800;
         collisionFlashIndex = serverIndex;
         collisionFlashUntil = server.warningUntil;
@@ -1141,7 +1285,7 @@ gameCanvas.addEventListener("click", (event) => {
         `Workload ${workloads[workloadIndex].value} is already assigned. Choose a remaining workload.`;
       return;
     }
-    const workloadStage = levelOneStages.findIndex((stage) =>
+    const workloadStage = currentStages.findIndex((stage) =>
       stage.workloadIndices.includes(workloadIndex),
     );
     if (workloadStage !== currentStageIndex) {
