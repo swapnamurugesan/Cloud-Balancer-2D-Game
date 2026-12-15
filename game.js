@@ -48,6 +48,18 @@ const levelSelectTitle = document.querySelector("#level-select-title");
 const levelScreenProgress = document.querySelector("#level-screen-progress");
 const levelSelectBackButton = document.querySelector("#level-select-back-button");
 const resetProgressButton = document.querySelector("#reset-progress-button");
+const openSettingsButton = document.querySelector("#open-settings-button");
+const settingsScreen = document.querySelector("#settings-screen");
+const settingsTitle = document.querySelector("#settings-title");
+const settingsBackButton = document.querySelector("#settings-back-button");
+const settingsLevelSelectButton = document.querySelector("#settings-level-select-button");
+const settingsSoundToggle = document.querySelector("#settings-sound-toggle");
+const settingsMusicVolume = document.querySelector("#settings-music-volume");
+const settingsMusicValue = document.querySelector("#settings-music-value");
+const settingsSfxToggle = document.querySelector("#settings-sfx-toggle");
+const settingsSfxVolume = document.querySelector("#settings-sfx-volume");
+const settingsSfxValue = document.querySelector("#settings-sfx-value");
+const settingsAnimationsToggle = document.querySelector("#settings-animations-toggle");
 const gameCanvas = document.querySelector("#game-canvas");
 const canvasContext = gameCanvas.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -94,12 +106,29 @@ const audioState = {
   musicGain: null,
   sfxGain: null,
   volume: 0.65,
+  musicVolume: 0.65,
+  sfxVolume: 0.75,
+  sfxEnabled: true,
+  animationsEnabled: true,
   muted: false,
   musicIntervalId: null,
   musicPlaying: false,
   stepIndex: 0,
   lastWarningAt: -1,
 };
+
+function isAnimationsEnabled() {
+  return audioState.animationsEnabled && !reducedMotion.matches;
+}
+
+function applyAnimationSetting() {
+  document.documentElement.classList.toggle("animations-disabled", !audioState.animationsEnabled);
+  if (!isAnimationsEnabled()) {
+    stopPlayfieldAnimation();
+  } else if (!gameScreen.hidden && !isPaused && !levelFinished && animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(animatePlayfield);
+  }
+}
 
 function loadAudioSettings() {
   try {
@@ -108,6 +137,18 @@ function loadAudioSettings() {
     const parsed = JSON.parse(raw);
     if (typeof parsed?.volume === "number" && Number.isFinite(parsed.volume)) {
       audioState.volume = Math.min(1, Math.max(0, parsed.volume));
+    }
+    if (typeof parsed?.musicVolume === "number" && Number.isFinite(parsed.musicVolume)) {
+      audioState.musicVolume = Math.min(1, Math.max(0, parsed.musicVolume));
+    }
+    if (typeof parsed?.sfxVolume === "number" && Number.isFinite(parsed.sfxVolume)) {
+      audioState.sfxVolume = Math.min(1, Math.max(0, parsed.sfxVolume));
+    }
+    if (typeof parsed?.sfxEnabled === "boolean") {
+      audioState.sfxEnabled = parsed.sfxEnabled;
+    }
+    if (typeof parsed?.animationsEnabled === "boolean") {
+      audioState.animationsEnabled = parsed.animationsEnabled;
     }
     if (typeof parsed?.muted === "boolean") {
       audioState.muted = parsed.muted;
@@ -121,7 +162,14 @@ function saveAudioSettings() {
   try {
     window.localStorage.setItem(
       AUDIO_STORAGE_KEY,
-      JSON.stringify({ volume: audioState.volume, muted: audioState.muted }),
+      JSON.stringify({
+        volume: audioState.volume,
+        musicVolume: audioState.musicVolume,
+        sfxVolume: audioState.sfxVolume,
+        sfxEnabled: audioState.sfxEnabled,
+        animationsEnabled: audioState.animationsEnabled,
+        muted: audioState.muted,
+      }),
     );
   } catch {
     // Ignore storage restrictions.
@@ -134,6 +182,20 @@ function applyAudioGain() {
   }
   const target = audioState.muted ? 0 : audioState.volume;
   audioState.masterGain.gain.setTargetAtTime(target, audioState.ctx.currentTime, 0.02);
+  if (audioState.musicGain) {
+    audioState.musicGain.gain.setTargetAtTime(
+      audioState.musicVolume * 0.48,
+      audioState.ctx.currentTime,
+      0.02,
+    );
+  }
+  if (audioState.sfxGain) {
+    audioState.sfxGain.gain.setTargetAtTime(
+      audioState.sfxEnabled ? audioState.sfxVolume : 0,
+      audioState.ctx.currentTime,
+      0.02,
+    );
+  }
 }
 
 function ensureAudioContext() {
@@ -146,8 +208,8 @@ function ensureAudioContext() {
     audioState.masterGain = audioState.ctx.createGain();
     audioState.musicGain = audioState.ctx.createGain();
     audioState.sfxGain = audioState.ctx.createGain();
-    audioState.musicGain.gain.value = 0.32;
-    audioState.sfxGain.gain.value = 0.72;
+    audioState.musicGain.gain.value = audioState.musicVolume * 0.48;
+    audioState.sfxGain.gain.value = audioState.sfxEnabled ? audioState.sfxVolume : 0;
     audioState.musicGain.connect(audioState.masterGain);
     audioState.sfxGain.connect(audioState.masterGain);
     audioState.masterGain.connect(audioState.ctx.destination);
@@ -268,7 +330,7 @@ function stopBackgroundMusic(resetStep = true) {
 }
 
 function playSfx(type) {
-  if (audioState.muted || audioState.volume <= 0) {
+  if (audioState.muted || audioState.volume <= 0 || !audioState.sfxEnabled || audioState.sfxVolume <= 0) {
     return;
   }
   const ctx = ensureAudioContext();
@@ -299,6 +361,8 @@ function playSfx(type) {
 
 function updateSoundUi() {
   const percent = Math.round(audioState.volume * 100);
+  const musicPercent = Math.round(audioState.musicVolume * 100);
+  const sfxPercent = Math.round(audioState.sfxVolume * 100);
   if (volumeSlider) {
     volumeSlider.value = String(percent);
   }
@@ -315,10 +379,89 @@ function updateSoundUi() {
   if (soundButtonLabel) {
     soundButtonLabel.textContent = audioState.muted ? "MUTED" : "SOUND";
   }
+  if (settingsSoundToggle) {
+    settingsSoundToggle.textContent = audioState.muted ? "OFF" : "ON";
+    settingsSoundToggle.setAttribute("aria-pressed", String(!audioState.muted));
+  }
+  if (settingsMusicVolume) {
+    settingsMusicVolume.value = String(musicPercent);
+  }
+  if (settingsMusicValue) {
+    settingsMusicValue.textContent = audioState.muted ? "MUTED" : `${musicPercent}%`;
+  }
+  if (settingsSfxToggle) {
+    settingsSfxToggle.textContent = audioState.sfxEnabled ? "ON" : "OFF";
+    settingsSfxToggle.setAttribute("aria-pressed", String(audioState.sfxEnabled));
+  }
+  if (settingsSfxVolume) {
+    settingsSfxVolume.value = String(sfxPercent);
+  }
+  if (settingsSfxValue) {
+    settingsSfxValue.textContent = audioState.sfxEnabled ? `${sfxPercent}%` : "OFF";
+  }
+  if (settingsAnimationsToggle) {
+    settingsAnimationsToggle.textContent = audioState.animationsEnabled ? "ON" : "OFF";
+    settingsAnimationsToggle.setAttribute("aria-pressed", String(audioState.animationsEnabled));
+  }
 }
 
 loadAudioSettings();
+applyAnimationSetting();
 updateSoundUi();
+
+if (settingsSoundToggle) {
+  settingsSoundToggle.addEventListener("click", () => {
+    audioState.muted = !audioState.muted;
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+    liveMessage.textContent = audioState.muted ? "Master sound muted." : "Master sound enabled.";
+  });
+}
+if (settingsMusicVolume) {
+  settingsMusicVolume.addEventListener("input", () => {
+    const value = Number(settingsMusicVolume.value) / 100;
+    audioState.musicVolume = Math.min(1, Math.max(0, value));
+    if (audioState.musicVolume > 0 && audioState.muted) {
+      audioState.muted = false;
+    }
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+  });
+}
+if (settingsSfxToggle) {
+  settingsSfxToggle.addEventListener("click", () => {
+    audioState.sfxEnabled = !audioState.sfxEnabled;
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+    liveMessage.textContent = audioState.sfxEnabled ? "Sound effects enabled." : "Sound effects disabled.";
+  });
+}
+if (settingsSfxVolume) {
+  settingsSfxVolume.addEventListener("input", () => {
+    const value = Number(settingsSfxVolume.value) / 100;
+    audioState.sfxVolume = Math.min(1, Math.max(0, value));
+    if (audioState.sfxVolume > 0 && !audioState.sfxEnabled) {
+      audioState.sfxEnabled = true;
+    }
+    applyAudioGain();
+    updateSoundUi();
+    saveAudioSettings();
+  });
+}
+if (settingsAnimationsToggle) {
+  settingsAnimationsToggle.addEventListener("click", () => {
+    audioState.animationsEnabled = !audioState.animationsEnabled;
+    applyAnimationSetting();
+    updateSoundUi();
+    saveAudioSettings();
+    liveMessage.textContent = audioState.animationsEnabled
+      ? "Visual animations enabled."
+      : "Visual animations reduced.";
+  });
+}
 
 if (soundSettingsButton && soundPanel) {
   soundSettingsButton.addEventListener("click", (event) => {
@@ -591,7 +734,7 @@ let rejectShakeServer = -1;
 let rejectShakeUntil = 0;
 
 function spawnEffectBurst(x, y, color, kind = "assign") {
-  if (reducedMotion.matches) {
+  if (!isAnimationsEnabled()) {
     return;
   }
   const now = getGameTime();
@@ -641,7 +784,7 @@ function spawnFloatingFeedback(x, y, text, color) {
 }
 
 function spawnCelebrationBursts() {
-  if (reducedMotion.matches) {
+  if (!isAnimationsEnabled()) {
     return;
   }
   const bounds = gameCanvas.getBoundingClientRect();
@@ -1485,7 +1628,7 @@ function animatePlayfield(time) {
     return;
   }
   drawPlayfield(time);
-  if (!gameScreen.hidden && !reducedMotion.matches) {
+  if (!gameScreen.hidden && isAnimationsEnabled()) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
   } else {
     animationFrameId = null;
@@ -1611,7 +1754,10 @@ function openLevelSelectScreen() {
     levelOverlay.dataset.state = "";
   }
   gameScreen.hidden = true;
-  shell.classList.remove("is-playing");
+  if (settingsScreen) {
+    settingsScreen.hidden = true;
+  }
+  shell.classList.remove("is-playing", "is-settings");
   shell.classList.add("is-selecting");
   if (levelSelectScreen) {
     levelSelectScreen.hidden = false;
@@ -1631,6 +1777,39 @@ function closeLevelSelectScreen() {
   if (openLevelSelectButton) {
     openLevelSelectButton.focus();
   }
+}
+
+function openSettingsScreen() {
+  stopPlayfieldAnimation();
+  stopLevelTimer();
+  stopBackgroundMusic();
+  isPaused = false;
+  levelFinished = true;
+  gameScreen.hidden = true;
+  if (levelSelectScreen) {
+    levelSelectScreen.hidden = true;
+  }
+  shell.classList.remove("is-playing", "is-selecting");
+  shell.classList.add("is-settings");
+  if (settingsScreen) {
+    settingsScreen.hidden = false;
+  }
+  updateSoundUi();
+  if (settingsTitle) {
+    settingsTitle.focus();
+  }
+  liveMessage.textContent = "Settings and How to Play screen opened.";
+}
+
+function closeSettingsScreen() {
+  shell.classList.remove("is-settings");
+  if (settingsScreen) {
+    settingsScreen.hidden = true;
+  }
+  if (openSettingsButton) {
+    openSettingsButton.focus();
+  }
+  liveMessage.textContent = "Returned to the Cloud Balancer main menu.";
 }
 
 function resetLevelState(level) {
@@ -1759,9 +1938,12 @@ function beginLevel(level) {
     return;
   }
   resetLevelState(level);
-  shell.classList.remove("is-selecting");
+  shell.classList.remove("is-selecting", "is-settings");
   if (levelSelectScreen) {
     levelSelectScreen.hidden = true;
+  }
+  if (settingsScreen) {
+    settingsScreen.hidden = true;
   }
   gameScreen.hidden = false;
   shell.classList.add("is-playing");
@@ -1772,7 +1954,7 @@ function beginLevel(level) {
   startLevelTimer();
   startBackgroundMusic(true);
   drawPlayfield(getGameTime());
-  if (!reducedMotion.matches && animationFrameId === null) {
+  if (isAnimationsEnabled() && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
   }
   updateServerStatus();
@@ -1812,6 +1994,15 @@ startButton.addEventListener("click", beginLevelOne);
 if (openLevelSelectButton) {
   openLevelSelectButton.addEventListener("click", openLevelSelectScreen);
 }
+if (openSettingsButton) {
+  openSettingsButton.addEventListener("click", openSettingsScreen);
+}
+if (settingsBackButton) {
+  settingsBackButton.addEventListener("click", closeSettingsScreen);
+}
+if (settingsLevelSelectButton) {
+  settingsLevelSelectButton.addEventListener("click", openLevelSelectScreen);
+}
 if (levelSelectBackButton) {
   levelSelectBackButton.addEventListener("click", closeLevelSelectScreen);
 }
@@ -1834,7 +2025,10 @@ restartButton.addEventListener("click", () => {
   if (levelSelectScreen) {
     levelSelectScreen.hidden = true;
   }
-  shell.classList.remove("is-playing", "is-selecting");
+  if (settingsScreen) {
+    settingsScreen.hidden = true;
+  }
+  shell.classList.remove("is-playing", "is-selecting", "is-settings");
   levelFinished = true;
   if (pauseButton) {
     pauseButton.disabled = true;
@@ -2104,7 +2298,7 @@ function resumeGame() {
   startLevelTimer(false);
   resumeBackgroundMusic();
   drawPlayfield(now);
-  if (!reducedMotion.matches && animationFrameId === null) {
+  if (isAnimationsEnabled() && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
   }
   if (pauseButton) {
