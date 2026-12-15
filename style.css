@@ -1470,6 +1470,7 @@ h1 span {
     linear-gradient(145deg, #101a33, #0b1022);
   box-shadow: 0 0 45px rgb(65 151 255 / 13%), inset 0 0 28px rgb(99 136 255 / 5%);
   text-align: center;
+  animation: overlay-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .level-overlay__card .eyebrow {
@@ -1505,12 +1506,20 @@ h1 span {
   padding: 0 16px;
 }
 
+.level-overlay[data-state="complete"] .level-overlay__card,
 .level-overlay[data-state="victory"] .level-overlay__card {
   border-color: rgb(87 230 191 / 62%);
   box-shadow:
     0 0 60px rgb(87 230 191 / 20%),
     0 0 36px rgb(102 234 255 / 16%),
     inset 0 0 34px rgb(177 108 255 / 12%);
+}
+
+.level-overlay[data-state="failed"] .level-overlay__card {
+  border-color: rgb(255 95 120 / 54%);
+  box-shadow:
+    0 0 50px rgb(255 95 120 / 18%),
+    inset 0 0 26px rgb(255 95 120 / 8%);
 }
 
 .victory-celebration[hidden] {
@@ -1601,6 +1610,17 @@ h1 span {
   50% {
     opacity: 1;
     transform: translateY(-5px) scale(1.2);
+  }
+}
+
+@keyframes overlay-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 

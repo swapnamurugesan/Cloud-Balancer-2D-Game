@@ -24,6 +24,7 @@ const levelOverlayMessage = document.querySelector("#level-overlay-message");
 const nextLevelButton = document.querySelector("#next-level-button");
 const finishGameButton = document.querySelector("#finish-game-button");
 const victoryCelebration = document.querySelector("#victory-celebration");
+const victoryCelebrationBadge = document.querySelector("#victory-celebration-badge");
 const retryLevelButton = document.querySelector("#retry-level-button");
 const replayLevelButton = document.querySelector("#replay-level-button");
 const overlayLevelSelectButton = document.querySelector("#overlay-level-select-button");
@@ -584,6 +585,74 @@ let currentStages = levelOneStages;
 let serverHitAreas = [];
 let workloadHitAreas = [];
 let serverCollisionAreas = [];
+const effectBursts = [];
+const floatingFeedbacks = [];
+let rejectShakeServer = -1;
+let rejectShakeUntil = 0;
+
+function spawnEffectBurst(x, y, color, kind = "assign") {
+  if (reducedMotion.matches) {
+    return;
+  }
+  const now = getGameTime();
+  const count = kind === "celebrate" ? 12 : kind === "select" ? 6 : 8;
+  effectBursts.push({
+    type: "ring",
+    x,
+    y,
+    color,
+    start: now,
+    duration: kind === "celebrate" ? 900 : 520,
+    maxRadius: kind === "celebrate" ? 72 : kind === "select" ? 36 : 48,
+  });
+  for (let i = 0; i < count; i += 1) {
+    const angle = (Math.PI * 2 * i) / count + (i % 2) * 0.18;
+    const speed = (kind === "celebrate" ? 42 : 28) + (i % 3) * 12;
+    effectBursts.push({
+      type: "spark",
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      size: kind === "celebrate" ? 3 : 2.2,
+      start: now,
+      duration: kind === "celebrate" ? 850 : 540,
+    });
+  }
+  while (effectBursts.length > 48) {
+    effectBursts.shift();
+  }
+}
+
+function spawnFloatingFeedback(x, y, text, color) {
+  const now = getGameTime();
+  floatingFeedbacks.push({
+    x,
+    y,
+    text,
+    color,
+    start: now,
+    duration: 900,
+  });
+  while (floatingFeedbacks.length > 8) {
+    floatingFeedbacks.shift();
+  }
+}
+
+function spawnCelebrationBursts() {
+  if (reducedMotion.matches) {
+    return;
+  }
+  const bounds = gameCanvas.getBoundingClientRect();
+  if (bounds.width === 0 || bounds.height === 0) {
+    return;
+  }
+  const colors = ["#66eaff", "#57e6bf", "#b16cff", "#ffd166"];
+  [0.24, 0.5, 0.76].forEach((rx, idx) => {
+    spawnEffectBurst(bounds.width * rx, bounds.height * 0.36, colors[idx % colors.length], "celebrate");
+  });
+}
 
 function getGameTime(rawTime = performance.now()) {
   if (isPaused) {
@@ -761,28 +830,41 @@ function drawPlayfield(rawTime = performance.now()) {
     drawPlatform(centerX, baseY + 2, rackWidth * 1.32, accent);
   }
 
-  function drawLink(startX, startY, endX, endY, bendY, phase, accent) {
+  function drawLink(startX, startY, endX, endY, bendY, phase, accent, emphasized = false) {
+    const controlX = (startX + endX) / 2;
     function trace() {
       canvasContext.beginPath();
       canvasContext.moveTo(startX, startY);
-      canvasContext.quadraticCurveTo((startX + endX) / 2, bendY, endX, endY);
+      canvasContext.quadraticCurveTo(controlX, bendY, endX, endY);
     }
 
     trace();
     canvasContext.strokeStyle = accent;
-    canvasContext.lineWidth = 2;
+    canvasContext.lineWidth = emphasized ? 2.6 : 2;
     canvasContext.shadowColor = accent;
-    canvasContext.shadowBlur = 11;
+    canvasContext.shadowBlur = emphasized ? 16 : 11;
     canvasContext.stroke();
     canvasContext.shadowBlur = 0;
 
     trace();
-    canvasContext.strokeStyle = "rgba(167, 229, 255, 0.78)";
+    canvasContext.strokeStyle = emphasized ? "rgba(210, 245, 255, 0.92)" : "rgba(167, 229, 255, 0.78)";
     canvasContext.lineWidth = 1;
     canvasContext.setLineDash([3, 13]);
-    canvasContext.lineDashOffset = -(time * 0.018 + phase);
+    canvasContext.lineDashOffset = -(time * 0.022 + phase);
     canvasContext.stroke();
     canvasContext.setLineDash([]);
+
+    const orbT = (time * 0.00042 + phase * 0.09) % 1;
+    const inv = 1 - orbT;
+    const orbX = inv * inv * startX + 2 * inv * orbT * controlX + orbT * orbT * endX;
+    const orbY = inv * inv * startY + 2 * inv * orbT * bendY + orbT * orbT * endY;
+    canvasContext.fillStyle = "#e6faff";
+    canvasContext.shadowColor = accent;
+    canvasContext.shadowBlur = 10;
+    canvasContext.beginPath();
+    canvasContext.arc(orbX, orbY, emphasized ? 2.6 : 1.9, 0, Math.PI * 2);
+    canvasContext.fill();
+    canvasContext.shadowBlur = 0;
   }
 
   function drawWorkloadPackets(time, hubX, hubY, radius, serverPositions, serverTop, serverHeight, isCompactCanvas) {
@@ -895,6 +977,29 @@ function drawPlayfield(rawTime = performance.now()) {
         const launchFade = cycle < 0.08 ? cycle / 0.08 : 1;
         packetAlpha = arrivalFade * launchFade;
       }
+
+      if (packetAlpha > 0.15) {
+        for (let echo = 1; echo <= 2; echo += 1) {
+          const echoT = Math.max(0, (workload.assigned
+            ? Math.min(Math.max(0, time - workload.assignmentStart) / 900, 1)
+            : Math.min(((currentLevel === 3 || currentLevel === 5
+              ? getDynamicRawCycle(workload, index) % 1
+              : currentLevel === 4
+                ? (Math.max(0, time - (workload.spawnTime || 0)) * (workload.speed || 0.0002) + 0.18 + (index % 3) * 0.22) % 1
+                : (time * 0.00008 + index * 0.19 + workload.phase * 0.012) % 1) / 0.76), 1)) - echo * 0.06);
+          const eSmooth = echoT * echoT * (3 - 2 * echoT);
+          const eInv = 1 - eSmooth;
+          const echoX = eInv * eInv * hubX + 2 * eInv * eSmooth * controlX + eSmooth * eSmooth * destinationX;
+          const echoY = eInv * eInv * hubY + 2 * eInv * eSmooth * controlY + eSmooth * eSmooth * targetY;
+          canvasContext.save();
+          canvasContext.globalAlpha = packetAlpha * (0.28 - echo * 0.09);
+          canvasContext.fillStyle = workload.accent;
+          canvasContext.beginPath();
+          canvasContext.arc(echoX, echoY, Math.max(1.5, 4.2 - echo), 0, Math.PI * 2);
+          canvasContext.fill();
+          canvasContext.restore();
+        }
+      }
       const packetSize = radius < 40
         ? workload.size * 0.68 + pulse * 0.8
         : workload.size + pulse * 1.5;
@@ -990,6 +1095,7 @@ function drawPlayfield(rawTime = performance.now()) {
 
       if (selectedWorkload === index || hoveredWorkload === index) {
         const highlightPulse = 0.5 + Math.sin(time * 0.006 + index) * 0.5;
+        const ringRadius = packetSize + 8 + highlightPulse * 3;
         canvasContext.shadowBlur = 0;
         canvasContext.strokeStyle = selectedWorkload === index
           ? "#ffffff"
@@ -997,8 +1103,21 @@ function drawPlayfield(rawTime = performance.now()) {
         canvasContext.lineWidth = selectedWorkload === index ? 2 : 1.5;
         canvasContext.globalAlpha = selectedWorkload === index ? 1 : 0.55 + highlightPulse * 0.35;
         canvasContext.beginPath();
-        canvasContext.arc(packetX, packetY, packetSize + 8 + highlightPulse * 3, 0, Math.PI * 2);
+        canvasContext.arc(packetX, packetY, ringRadius, 0, Math.PI * 2);
         canvasContext.stroke();
+        if (selectedWorkload === index) {
+          canvasContext.save();
+          canvasContext.translate(packetX, packetY);
+          canvasContext.rotate(time * 0.0022);
+          canvasContext.strokeStyle = workload.accent;
+          canvasContext.lineWidth = 1.4;
+          canvasContext.setLineDash([5, 6]);
+          canvasContext.beginPath();
+          canvasContext.arc(0, 0, ringRadius + 5, 0, Math.PI * 2);
+          canvasContext.stroke();
+          canvasContext.setLineDash([]);
+          canvasContext.restore();
+        }
         canvasContext.globalAlpha = packetAlpha;
       }
 
@@ -1055,11 +1174,16 @@ function drawPlayfield(rawTime = performance.now()) {
       height * (isCompactCanvas ? 0.38 : 0.63),
       index * 7,
       server.accent,
+      isActive || isHovered || selectedWorkload >= 0,
     );
   });
 
   serverStructures.forEach((server, index) => {
-    const serverX = serverPositions[index];
+    const shakeActive = rejectShakeServer === index && rejectShakeUntil > time;
+    const shakeOffset = shakeActive
+      ? Math.sin((rejectShakeUntil - time) * 0.06) * 4
+      : 0;
+    const serverX = serverPositions[index] + shakeOffset;
     const left = serverX - serverWidth / 2;
     const right = serverX + serverWidth / 2;
     const isActive = selectedServer === index;
@@ -1122,6 +1246,11 @@ function drawPlayfield(rawTime = performance.now()) {
         ? `rgba(255, 95, 120, ${0.08 + warningPulse * 0.08})`
         : `rgba(255, 209, 102, ${0.07 + warningPulse * 0.08})`;
       canvasContext.fillRect(left + 1, serverTop + 1, serverWidth - 2, serverHeight - 2);
+      const scanY = serverTop + 6 + (((time * 0.04 + index * 22) % Math.max(12, serverHeight - 14)));
+      canvasContext.fillStyle = isCritical
+        ? "rgba(255, 95, 120, 0.28)"
+        : "rgba(255, 209, 102, 0.24)";
+      canvasContext.fillRect(left + 3, scanY, serverWidth - 6, 2);
     }
     canvasContext.fillStyle = isCritical ? "#ff5f78" : isHighLoad ? "#ffd166" : server.accent;
     canvasContext.fillRect(left + 5, serverTop + 5, serverWidth - 10, 2);
@@ -1140,12 +1269,22 @@ function drawPlayfield(rawTime = performance.now()) {
       for (let vent = 0; vent < 3; vent += 1) {
         canvasContext.fillRect(left + 16 + vent * 4, slotTop + slotHeight * 0.42, 2, slotHeight * 0.28);
       }
-      const led = 0.5 + Math.sin(time * 0.002 + index * 1.4 + slot) * 0.22;
-      canvasContext.fillStyle = `rgba(99, 231, 255, ${led})`;
-      canvasContext.shadowColor = server.accent;
-      canvasContext.shadowBlur = 5;
+      const ledSpeed = isCritical ? 0.01 : isHighLoad ? 0.006 : 0.0025;
+      const led = 0.48 + Math.sin(time * ledSpeed + index * 1.4 + slot * 0.9) * 0.35;
+      const ledRgb = isCritical
+        ? `rgba(255, 95, 120, ${led})`
+        : isHighLoad
+          ? `rgba(255, 209, 102, ${led})`
+          : `rgba(99, 231, 255, ${led})`;
+      canvasContext.fillStyle = ledRgb;
+      canvasContext.shadowColor = isCritical ? "#ff5f78" : isHighLoad ? "#ffd166" : server.accent;
+      canvasContext.shadowBlur = isCritical || isHighLoad ? 8 : 5;
       canvasContext.beginPath();
-      canvasContext.arc(right - 15, slotTop + slotHeight / 2, 1.5, 0, Math.PI * 2);
+      canvasContext.arc(right - 15, slotTop + slotHeight / 2, 1.8, 0, Math.PI * 2);
+      canvasContext.fill();
+      canvasContext.fillStyle = `rgba(177, 108, 255, ${0.3 + Math.cos(time * 0.003 + slot) * 0.25})`;
+      canvasContext.beginPath();
+      canvasContext.arc(right - 21, slotTop + slotHeight / 2, 1.2, 0, Math.PI * 2);
       canvasContext.fill();
       canvasContext.shadowBlur = 0;
     }
@@ -1235,15 +1374,75 @@ function drawPlayfield(rawTime = performance.now()) {
     isCompactCanvas,
   );
 
-  for (const particle of particles) {
-    const drift = (time * 0.000012 * particle.speed) % 1;
+  for (let i = 0; i < particles.length; i += 1) {
+    const particle = particles[i];
+    const drift = (time * 0.000014 * particle.speed) % 1;
     const particleX = ((particle.x + Math.sin(time * 0.0004 + particle.phase) * 0.012) % 1) * width;
     const particleY = ((particle.y + drift) % 1) * height;
     const alpha = 0.18 + (Math.sin(time * 0.001 + particle.phase) + 1) * 0.18;
-    canvasContext.fillStyle = `rgba(133, 220, 255, ${alpha})`;
-    canvasContext.beginPath();
-    canvasContext.arc(particleX, particleY, particle.size, 0, Math.PI * 2);
-    canvasContext.fill();
+    canvasContext.fillStyle = i % 3 === 0
+      ? `rgba(177, 108, 255, ${alpha})`
+      : `rgba(133, 220, 255, ${alpha})`;
+    if (i % 4 === 0) {
+      canvasContext.fillRect(particleX - particle.size, particleY - particle.size, particle.size * 2, particle.size * 2);
+    } else {
+      canvasContext.beginPath();
+      canvasContext.arc(particleX, particleY, particle.size, 0, Math.PI * 2);
+      canvasContext.fill();
+    }
+  }
+
+  for (let i = effectBursts.length - 1; i >= 0; i -= 1) {
+    const fx = effectBursts[i];
+    const age = time - fx.start;
+    if (age < 0 || age >= fx.duration) {
+      if (age >= fx.duration) {
+        effectBursts.splice(i, 1);
+      }
+      continue;
+    }
+    const progress = age / fx.duration;
+    const alpha = 1 - progress;
+    canvasContext.save();
+    canvasContext.globalAlpha = alpha;
+    if (fx.type === "ring") {
+      canvasContext.strokeStyle = fx.color;
+      canvasContext.lineWidth = 2 * (1 - progress * 0.6);
+      canvasContext.shadowColor = fx.color;
+      canvasContext.shadowBlur = 10;
+      canvasContext.beginPath();
+      canvasContext.arc(fx.x, fx.y, 6 + fx.maxRadius * progress, 0, Math.PI * 2);
+      canvasContext.stroke();
+    } else {
+      const px = fx.x + fx.vx * progress;
+      const py = fx.y + fx.vy * progress;
+      canvasContext.fillStyle = fx.color;
+      canvasContext.shadowColor = fx.color;
+      canvasContext.shadowBlur = 8;
+      canvasContext.fillRect(px - fx.size / 2, py - fx.size / 2, fx.size, fx.size);
+    }
+    canvasContext.restore();
+  }
+
+  for (let i = floatingFeedbacks.length - 1; i >= 0; i -= 1) {
+    const fb = floatingFeedbacks[i];
+    const age = time - fb.start;
+    if (age < 0 || age >= fb.duration) {
+      if (age >= fb.duration) {
+        floatingFeedbacks.splice(i, 1);
+      }
+      continue;
+    }
+    const progress = age / fb.duration;
+    canvasContext.save();
+    canvasContext.globalAlpha = 1 - progress * progress;
+    canvasContext.textAlign = "center";
+    canvasContext.font = '700 9px "DM Mono", monospace';
+    canvasContext.fillStyle = fb.color;
+    canvasContext.shadowColor = "rgba(5, 11, 25, 0.95)";
+    canvasContext.shadowBlur = 6;
+    canvasContext.fillText(fb.text, fb.x, fb.y - progress * 22);
+    canvasContext.restore();
   }
 
   canvasContext.textAlign = "center";
@@ -1481,6 +1680,10 @@ function resetLevelState(level) {
   hoveredServer = -1;
   collisionFlashIndex = -1;
   collisionFlashUntil = 0;
+  effectBursts.length = 0;
+  floatingFeedbacks.length = 0;
+  rejectShakeServer = -1;
+  rejectShakeUntil = 0;
   serverStructures.forEach((server, index) => {
     server.load = startingLoads[index];
     server.bonusAwarded = false;
@@ -2008,7 +2211,13 @@ function showLevelOverlay(state, message) {
                 : "ALL CHALLENGES COMPLETE";
   levelOverlayMessage.textContent = message;
   if (victoryCelebration) {
-    victoryCelebration.hidden = !isFinalComplete && !isVictory;
+    victoryCelebration.hidden = state !== "complete" && !isVictory;
+  }
+  if (victoryCelebrationBadge) {
+    victoryCelebrationBadge.textContent =
+      currentLevel === 5 || isVictory
+        ? "✦ CLOUD MASTER ACHIEVED ✦"
+        : `✦ LEVEL ${String(currentLevel).padStart(2, "0")} CLEARED ✦`;
   }
   if (nextLevelButton) {
     nextLevelButton.hidden = state !== "complete" || currentLevel === 5;
@@ -2223,6 +2432,8 @@ function checkLevelOutcome() {
           ? `Level 4 Time Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${totalBalanceBonus} balanced distribution, +${speedBonus} time bonus, ${earnedStars}/3 ★). Level 5 Final Master is now unlocked!`
           : `Final Master Challenge complete with ${formatElapsedTime(remainingSeconds)} remaining! Final score: ${score} (+${masterBonus} master, +${totalBalanceBonus} balance, +${speedBonus} time bonus, ${earnedStars}/3 ★).`;
   liveMessage.textContent = `Level complete. ${completionMessage}`;
+  spawnCelebrationBursts();
+  drawPlayfield(getGameTime());
   showLevelOverlay("complete", completionMessage);
   return true;
 }
@@ -2346,6 +2557,13 @@ gameCanvas.addEventListener("click", (event) => {
         return;
       }
       if (currentLevel === 1 && workload.targetServer !== serverIndex) {
+        const hitArea = serverHitAreas[serverIndex];
+        const centerX = hitArea ? (hitArea.left + hitArea.right) / 2 : point.x;
+        const topY = hitArea ? hitArea.top + 18 : point.y;
+        rejectShakeServer = serverIndex;
+        rejectShakeUntil = getGameTime() + 420;
+        spawnEffectBurst(centerX, topY, "#ff5f78", "reject");
+        spawnFloatingFeedback(centerX, topY - 10, "WRONG SERVER", "#ff5f78");
         liveMessage.textContent =
           `Incorrect target. ${workload.value} belongs on Server ${serverStructures[workload.targetServer].id}, ${serverStructures[workload.targetServer].name}. Try again.`;
         playSfx("warning");
@@ -2354,6 +2572,13 @@ gameCanvas.addEventListener("click", (event) => {
         return;
       }
       if (server.load >= server.capacity) {
+        const hitArea = serverHitAreas[serverIndex];
+        const centerX = hitArea ? (hitArea.left + hitArea.right) / 2 : point.x;
+        const topY = hitArea ? hitArea.top + 18 : point.y;
+        rejectShakeServer = serverIndex;
+        rejectShakeUntil = getGameTime() + 520;
+        spawnEffectBurst(centerX, topY, "#ff5f78", "reject");
+        spawnFloatingFeedback(centerX, topY - 10, "OVERLOAD!", "#ff5f78");
         server.overloaded = true;
         server.warningUntil = getGameTime() + 1800;
         collisionFlashIndex = serverIndex;
@@ -2369,6 +2594,13 @@ gameCanvas.addEventListener("click", (event) => {
       }
       if (server.load + workload.units > server.capacity) {
         const attemptedLoad = server.load + workload.units;
+        const hitArea = serverHitAreas[serverIndex];
+        const centerX = hitArea ? (hitArea.left + hitArea.right) / 2 : point.x;
+        const topY = hitArea ? hitArea.top + 18 : point.y;
+        rejectShakeServer = serverIndex;
+        rejectShakeUntil = getGameTime() + 520;
+        spawnEffectBurst(centerX, topY, "#ff5f78", "reject");
+        spawnFloatingFeedback(centerX, topY - 10, "EXCEEDS 100%", "#ff5f78");
         server.overloaded = true;
         server.warningUntil = getGameTime() + 1800;
         collisionFlashIndex = serverIndex;
@@ -2397,10 +2629,21 @@ gameCanvas.addEventListener("click", (event) => {
           : server.load >= 85
             ? "HIGH LOAD"
             : "NORMAL";
+      const earnedPoints = !workload.scoreAwarded ? 100 + workload.units * 5 : 0;
       if (!workload.scoreAwarded) {
         workload.scoreAwarded = true;
-        score += 100 + workload.units * 5;
+        score += earnedPoints;
       }
+      const hitArea = serverHitAreas[serverIndex];
+      const centerX = hitArea ? (hitArea.left + hitArea.right) / 2 : point.x;
+      const topY = hitArea ? hitArea.top + 16 : point.y;
+      spawnEffectBurst(centerX, topY, server.load >= 85 ? "#ffd166" : server.accent, "assign");
+      spawnFloatingFeedback(
+        centerX,
+        topY - 8,
+        `+${earnedPoints} PTS · +${workload.units}%`,
+        server.load >= 85 ? "#ffd166" : "#57e6bf",
+      );
       updateHudScoreAndTimer();
       liveMessage.textContent =
         `Success: ${workload.value} assigned to Server ${server.id}, ${server.name}. Capacity is ${server.load} percent (${state}).`;
@@ -2434,13 +2677,24 @@ gameCanvas.addEventListener("click", (event) => {
       stage.workloadIndices.includes(workloadIndex),
     );
     if (workloadStage !== currentStageIndex) {
+      const pktArea = workloadHitAreas[workloadIndex];
+      const pktX = pktArea ? (pktArea.left + pktArea.right) / 2 : point.x;
+      const pktY = pktArea ? (pktArea.top + pktArea.bottom) / 2 : point.y;
+      spawnEffectBurst(pktX, pktY, "#ffd166", "reject");
+      spawnFloatingFeedback(pktX, pktY - 12, `FINISH STAGE ${currentStageIndex + 1}`, "#ffd166");
+      playSfx("warning");
       liveMessage.textContent =
         `Finish Stage ${currentStageIndex + 1} before selecting workloads from a later stage.`;
+      drawPlayfield(getGameTime());
       return;
     }
     selectedWorkload = workloadIndex;
     selectedServer = -1;
     const workload = workloads[workloadIndex];
+    const pktArea = workloadHitAreas[workloadIndex];
+    const pktX = pktArea ? (pktArea.left + pktArea.right) / 2 : point.x;
+    const pktY = pktArea ? (pktArea.top + pktArea.bottom) / 2 : point.y;
+    spawnEffectBurst(pktX, pktY, workload.accent, "select");
     playSfx("select");
     liveMessage.textContent =
       `Workload ${workload.value} selected. Choose Server 01, Server 02, or Server 03.`;

@@ -173,28 +173,6 @@
           <i></i>
           <span>SYS.001</span>
         </div>
-        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
-          <div class="level-overlay__card">
-            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
-            <h2 id="pause-overlay-title">GAME PAUSED</h2>
-            <p class="level-overlay__message" id="pause-overlay-status">
-              Simulation suspended. Resume to continue from your exact cluster state.
-            </p>
-            <div class="level-overlay__actions">
-              <button class="start-button level-overlay__button" id="resume-button" type="button">
-                <span class="start-button__icon" aria-hidden="true">▶</span>
-                RESUME
-                <span class="start-button__arrow" aria-hidden="true">↗</span>
-              </button>
-              <button class="restart-button" id="pause-restart-button" type="button">
-                <span aria-hidden="true">↻</span> RESTART LEVEL
-              </button>
-              <button class="restart-button" id="pause-main-menu-button" type="button">
-                MAIN MENU
-              </button>
-            </div>
-          </div>
-        </div>
       </section>
 
       <section class="level-screen" id="level-select-screen" aria-labelledby="level-select-title" hidden>
@@ -451,7 +429,7 @@
         <div class="level-overlay" id="level-overlay" role="dialog" aria-modal="true" aria-labelledby="level-overlay-title" hidden>
           <div class="level-overlay__card">
             <div class="victory-celebration" id="victory-celebration" hidden aria-hidden="true">
-              <span class="victory-celebration__badge">✦ CLOUD MASTER ACHIEVED ✦</span>
+              <span class="victory-celebration__badge" id="victory-celebration-badge">✦ CLOUD MASTER ACHIEVED ✦</span>
               <div class="victory-celebration__sparks">
                 <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
               </div>
