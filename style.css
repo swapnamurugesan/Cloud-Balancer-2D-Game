@@ -919,15 +919,64 @@ h1 span {
   color: #9b8cff;
 }
 
+.game-screen__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
 .game-screen__session {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 4px;
   color: #8290ad;
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.1em;
+}
+
+.pause-button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid rgb(102 234 255 / 40%);
+  border-radius: 4px;
+  background: rgb(15 26 52 / 86%);
+  color: #dff2ff;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.pause-button:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: rgb(35 55 96 / 88%);
+}
+
+.pause-button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.pause-button:disabled {
+  border-color: rgb(139 160 204 / 16%);
+  color: #6b7894;
+  cursor: not-allowed;
+}
+
+.pause-button span {
+  color: var(--cyan);
+  font-size: 8px;
+}
+
+.pause-overlay[hidden] {
+  display: none;
 }
 
 .hud {
@@ -1604,6 +1653,17 @@ h1 span {
 
   .game-screen__heading {
     margin-bottom: 16px;
+    gap: 10px;
+  }
+
+  .game-screen__controls {
+    gap: 8px;
+  }
+
+  .pause-button {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 8px;
   }
 
   .game-screen__session {

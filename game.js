@@ -4,6 +4,13 @@ const shell = document.querySelector(".shell");
 const gameScreen = document.querySelector("#game-screen");
 const gameTitle = document.querySelector("#game-screen-title");
 const restartButton = document.querySelector("#restart-button");
+const pauseButton = document.querySelector("#pause-button");
+const pauseOverlay = document.querySelector("#pause-overlay");
+const pauseOverlayEyebrow = document.querySelector("#pause-overlay-eyebrow");
+const pauseOverlayStatus = document.querySelector("#pause-overlay-status");
+const resumeButton = document.querySelector("#resume-button");
+const pauseRestartButton = document.querySelector("#pause-restart-button");
+const pauseMainMenuButton = document.querySelector("#pause-main-menu-button");
 const levelOverlay = document.querySelector("#level-overlay");
 const levelOverlayTitle = document.querySelector("#level-overlay-title");
 const levelOverlayMessage = document.querySelector("#level-overlay-message");
@@ -51,6 +58,12 @@ let selectedWorkload = -1;
 let score = 0;
 let elapsedSeconds = 0;
 let timerIntervalId = null;
+let timerResumeTimeoutId = null;
+let nextTimerTickAt = 0;
+let pausedTickRemainingMs = 1000;
+let isPaused = false;
+let pausedAt = 0;
+let totalPausedMs = 0;
 let levelFinished = false;
 let collisionFlashIndex = -1;
 let collisionFlashUntil = 0;
@@ -281,7 +294,15 @@ let serverHitAreas = [];
 let workloadHitAreas = [];
 let serverCollisionAreas = [];
 
-function drawPlayfield(time = 0) {
+function getGameTime(rawTime = performance.now()) {
+  if (isPaused) {
+    return Math.max(0, pausedAt - totalPausedMs);
+  }
+  return Math.max(0, rawTime - totalPausedMs);
+}
+
+function drawPlayfield(rawTime = performance.now()) {
+  const time = getGameTime(rawTime);
   const bounds = gameCanvas.getBoundingClientRect();
   if (!canvasContext || bounds.width === 0 || bounds.height === 0) {
     return;
@@ -768,8 +789,8 @@ function drawPlayfield(time = 0) {
     const isCritical =
       server.overloaded ||
       server.load >= 100 ||
-      server.warningUntil > performance.now() ||
-      (collisionFlashIndex === index && collisionFlashUntil > performance.now());
+      server.warningUntil > time ||
+      (collisionFlashIndex === index && collisionFlashUntil > time);
     const isHighLoad = !isCritical && server.load >= 85;
     const warningPulse = 0.5 + Math.sin(time * 0.008 + index) * 0.5;
 
@@ -862,7 +883,7 @@ function drawPlayfield(time = 0) {
     const loadColor =
       server.overloaded || server.load >= 100
         ? "#ff5f78"
-        : server.load >= 85 || server.warningUntil > performance.now()
+        : server.load >= 85 || server.warningUntil > time
           ? "#ffd166"
           : "#57e6bf";
     canvasContext.fillStyle = loadColor;
@@ -969,6 +990,10 @@ function drawPlayfield(time = 0) {
 }
 
 function animatePlayfield(time) {
+  if (isPaused || levelFinished) {
+    animationFrameId = null;
+    return;
+  }
   drawPlayfield(time);
   if (!gameScreen.hidden && !reducedMotion.matches) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
@@ -1079,7 +1104,17 @@ function updateLevelSelectLock() {
 function openLevelSelectScreen() {
   stopPlayfieldAnimation();
   stopLevelTimer();
+  isPaused = false;
+  pausedAt = 0;
+  totalPausedMs = 0;
   levelFinished = true;
+  if (pauseOverlay) {
+    pauseOverlay.hidden = true;
+  }
+  if (pauseButton) {
+    pauseButton.disabled = true;
+    pauseButton.setAttribute("aria-pressed", "false");
+  }
   if (levelOverlay) {
     levelOverlay.hidden = true;
     levelOverlay.dataset.state = "";
@@ -1139,7 +1174,11 @@ function resetLevelState(level) {
           : level === 2
             ? levelTwoWorkloadConfig
             : levelOneWorkloadConfig;
-  const now = performance.now();
+  isPaused = false;
+  pausedAt = 0;
+  totalPausedMs = 0;
+  pausedTickRemainingMs = 1000;
+  const now = getGameTime();
   score = 0;
   elapsedSeconds = 0;
   levelFinished = false;
@@ -1176,6 +1215,13 @@ function resetLevelState(level) {
       assignmentStart: 0,
     });
   });
+  if (pauseOverlay) {
+    pauseOverlay.hidden = true;
+  }
+  if (pauseButton) {
+    pauseButton.disabled = false;
+    pauseButton.setAttribute("aria-pressed", "false");
+  }
   if (levelOverlay) {
     levelOverlay.hidden = true;
     levelOverlay.dataset.state = "";
@@ -1229,7 +1275,7 @@ function beginLevel(level) {
     sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION ACTIVE';
   }
   startLevelTimer();
-  drawPlayfield(0);
+  drawPlayfield(getGameTime());
   if (!reducedMotion.matches && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animatePlayfield);
   }
@@ -1293,6 +1339,9 @@ restartButton.addEventListener("click", () => {
   }
   shell.classList.remove("is-playing", "is-selecting");
   levelFinished = true;
+  if (pauseButton) {
+    pauseButton.disabled = true;
+  }
   const sessionStatus = document.querySelector(".game-screen__session");
   if (sessionStatus) {
     sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION READY';
@@ -1303,7 +1352,7 @@ restartButton.addEventListener("click", () => {
 
 window.addEventListener("resize", () => {
   if (!gameScreen.hidden) {
-    drawPlayfield(performance.now());
+    drawPlayfield(getGameTime());
   }
 });
 
@@ -1447,32 +1496,155 @@ function updateHudScoreAndTimer() {
   }
 }
 
-function startLevelTimer() {
+function advanceTimerSecond() {
+  if (levelFinished || isPaused) {
+    return;
+  }
+  elapsedSeconds += 1;
+  nextTimerTickAt = performance.now() + 1000;
+  updateHudScoreAndTimer();
+  const timeLimit = getTimeLimitForLevel(currentLevel);
+  if (timeLimit > 0 && elapsedSeconds >= timeLimit) {
+    failLevel(
+      `Time expired! The ${formatElapsedTime(timeLimit)} countdown reached zero before all workloads were distributed.`,
+    );
+  }
+}
+
+function startLevelTimer(resetElapsed = true) {
   stopLevelTimer();
-  elapsedSeconds = 0;
+  if (resetElapsed) {
+    elapsedSeconds = 0;
+    pausedTickRemainingMs = 1000;
+  }
   levelFinished = false;
   updateHudScoreAndTimer();
-  timerIntervalId = window.setInterval(() => {
-    if (levelFinished) {
-      return;
-    }
-    elapsedSeconds += 1;
-    updateHudScoreAndTimer();
-    const timeLimit = getTimeLimitForLevel(currentLevel);
-    if (timeLimit > 0 && elapsedSeconds >= timeLimit) {
-      failLevel(
-        `Time expired! The ${formatElapsedTime(timeLimit)} countdown reached zero before all workloads were distributed.`,
-      );
-    }
-  }, 1000);
+  const delay = resetElapsed ? 1000 : Math.max(50, Math.min(1000, pausedTickRemainingMs));
+  nextTimerTickAt = performance.now() + delay;
+  if (delay < 1000) {
+    timerResumeTimeoutId = window.setTimeout(() => {
+      timerResumeTimeoutId = null;
+      advanceTimerSecond();
+      if (!levelFinished && !isPaused) {
+        timerIntervalId = window.setInterval(advanceTimerSecond, 1000);
+      }
+    }, delay);
+  } else {
+    timerIntervalId = window.setInterval(advanceTimerSecond, 1000);
+  }
 }
 
 function stopLevelTimer() {
+  if (timerResumeTimeoutId !== null) {
+    window.clearTimeout(timerResumeTimeoutId);
+    timerResumeTimeoutId = null;
+  }
   if (timerIntervalId !== null) {
     window.clearInterval(timerIntervalId);
     timerIntervalId = null;
   }
 }
+
+function pauseGame() {
+  if (isPaused || levelFinished || gameScreen.hidden) {
+    return;
+  }
+  isPaused = true;
+  pausedAt = performance.now();
+  pausedTickRemainingMs = Math.max(50, Math.min(1000, nextTimerTickAt - pausedAt));
+  stopPlayfieldAnimation();
+  stopLevelTimer();
+  drawPlayfield(pausedAt);
+
+  const sessionStatus = document.querySelector(".game-screen__session");
+  if (sessionStatus) {
+    sessionStatus.innerHTML = '<i class="tiny-dot"></i> PAUSED';
+  }
+  if (pauseButton) {
+    pauseButton.setAttribute("aria-pressed", "true");
+  }
+  if (pauseOverlayEyebrow) {
+    pauseOverlayEyebrow.innerHTML =
+      `<span>LEVEL ${String(currentLevel).padStart(2, "0")}</span> &nbsp; SYSTEM PAUSED`;
+  }
+  if (pauseOverlayStatus) {
+    const timeLimit = getTimeLimitForLevel(currentLevel);
+    const timeLabel = timeLimit > 0
+      ? `Time Left: ${formatElapsedTime(Math.max(0, timeLimit - elapsedSeconds))}`
+      : `Time: ${formatElapsedTime(elapsedSeconds)}`;
+    pauseOverlayStatus.textContent =
+      `Score: ${String(score).padStart(6, "0")} · ${timeLabel}. Resume to continue from your exact cluster state.`;
+  }
+  if (pauseOverlay) {
+    pauseOverlay.hidden = false;
+  }
+  if (resumeButton) {
+    resumeButton.focus();
+  }
+  liveMessage.textContent = `Level ${currentLevel} paused. Choose Resume, Restart Level, or Main Menu.`;
+}
+
+function resumeGame() {
+  if (!isPaused || levelFinished || gameScreen.hidden) {
+    return;
+  }
+  const now = performance.now();
+  totalPausedMs += Math.max(0, now - pausedAt);
+  isPaused = false;
+  pausedAt = 0;
+
+  if (pauseOverlay) {
+    pauseOverlay.hidden = true;
+  }
+  if (pauseButton) {
+    pauseButton.setAttribute("aria-pressed", "false");
+  }
+  const sessionStatus = document.querySelector(".game-screen__session");
+  if (sessionStatus) {
+    sessionStatus.innerHTML = '<i class="tiny-dot"></i> SESSION ACTIVE';
+  }
+  startLevelTimer(false);
+  drawPlayfield(now);
+  if (!reducedMotion.matches && animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(animatePlayfield);
+  }
+  if (pauseButton) {
+    pauseButton.focus();
+  }
+  liveMessage.textContent = `Level ${currentLevel} resumed.`;
+}
+
+if (pauseButton) {
+  pauseButton.addEventListener("click", () => {
+    if (isPaused) {
+      resumeGame();
+    } else {
+      pauseGame();
+    }
+  });
+}
+if (resumeButton) {
+  resumeButton.addEventListener("click", resumeGame);
+}
+if (pauseRestartButton) {
+  pauseRestartButton.addEventListener("click", () => beginLevel(currentLevel));
+}
+if (pauseMainMenuButton) {
+  pauseMainMenuButton.addEventListener("click", openLevelSelectScreen);
+}
+window.addEventListener("keydown", (event) => {
+  if (gameScreen.hidden || levelFinished) {
+    return;
+  }
+  if (event.key === "Escape" || event.key === "p" || event.key === "P") {
+    event.preventDefault();
+    if (isPaused) {
+      resumeGame();
+    } else {
+      pauseGame();
+    }
+  }
+});
 
 function updateServerStatus() {
   const statusItem = document.querySelector(".hud__item--server");
@@ -1484,10 +1656,11 @@ function updateServerStatus() {
   const overloaded = serverStructures.some(
     (server) => server.load >= 100 || server.overloaded,
   );
+  const currentTime = getGameTime();
   const warning = serverStructures.some(
     (server) =>
       (server.load >= 85 && server.load < 100) ||
-      server.warningUntil > performance.now(),
+      server.warningUntil > currentTime,
   );
   const label = overloaded ? "CRITICAL" : warning ? "HIGH LOAD" : "STABLE";
   statusValue.innerHTML =
@@ -1576,6 +1749,14 @@ function failLevel(message) {
     return;
   }
   levelFinished = true;
+  isPaused = false;
+  if (pauseOverlay) {
+    pauseOverlay.hidden = true;
+  }
+  if (pauseButton) {
+    pauseButton.disabled = true;
+    pauseButton.setAttribute("aria-pressed", "false");
+  }
   stopPlayfieldAnimation();
   stopLevelTimer();
   selectedWorkload = -1;
@@ -1612,10 +1793,10 @@ function checkDynamicCapacityDeadlock() {
     return false;
   }
   serverStructures.forEach((server) => {
-    server.warningUntil = performance.now() + 1800;
+    server.warningUntil = getGameTime() + 1800;
   });
   updateServerStatus();
-  drawPlayfield(performance.now());
+  drawPlayfield(getGameTime());
   failLevel(
     `Capacity deadlock: ${blockedWorkload.value} (+${blockedWorkload.units}%) cannot fit on any server without exceeding 100% capacity.`,
   );
@@ -1645,7 +1826,7 @@ function checkLevelOutcome() {
   if (currentStageIndex < currentStages.length - 1) {
     currentStageIndex += 1;
     if (currentLevel >= 3) {
-      const now = performance.now();
+      const now = getGameTime();
       currentStages[currentStageIndex].workloadIndices.forEach((index) => {
         workloads[index].spawnTime = now;
       });
@@ -1675,6 +1856,14 @@ function checkLevelOutcome() {
     return false;
   }
   levelFinished = true;
+  isPaused = false;
+  if (pauseOverlay) {
+    pauseOverlay.hidden = true;
+  }
+  if (pauseButton) {
+    pauseButton.disabled = true;
+    pauseButton.setAttribute("aria-pressed", "false");
+  }
   stopPlayfieldAnimation();
   stopLevelTimer();
 
@@ -1777,6 +1966,9 @@ nextLevelButton.addEventListener("click", () => {
 });
 
 gameCanvas.addEventListener("pointermove", (event) => {
+  if (isPaused || levelFinished) {
+    return;
+  }
   const point = getCanvasPoint(event);
   const nextHoveredServer = serverHitAreas.findIndex(
     (area) =>
@@ -1799,21 +1991,24 @@ gameCanvas.addEventListener("pointermove", (event) => {
     hoveredWorkload = nextHoveredWorkload;
     gameCanvas.style.cursor =
       nextHoveredServer !== -1 || nextHoveredWorkload !== -1 ? "pointer" : "default";
-    drawPlayfield(performance.now());
+    drawPlayfield(getGameTime());
   }
 });
 
 gameCanvas.addEventListener("pointerleave", () => {
+  if (isPaused) {
+    return;
+  }
   if (hoveredServer !== -1 || hoveredWorkload !== -1) {
     hoveredServer = -1;
     hoveredWorkload = -1;
     gameCanvas.style.cursor = "default";
-    drawPlayfield(performance.now());
+    drawPlayfield(getGameTime());
   }
 });
 
 gameCanvas.addEventListener("click", (event) => {
-  if (levelFinished) {
+  if (levelFinished || isPaused) {
     return;
   }
   const point = getCanvasPoint(event);
@@ -1854,31 +2049,31 @@ gameCanvas.addEventListener("click", (event) => {
         liveMessage.textContent =
           `Incorrect target. ${workload.value} belongs on Server ${serverStructures[workload.targetServer].id}, ${serverStructures[workload.targetServer].name}. Try again.`;
         updateSelectionFeedback();
-        drawPlayfield(performance.now());
+        drawPlayfield(getGameTime());
         return;
       }
       if (server.load >= server.capacity) {
         server.overloaded = true;
-        server.warningUntil = performance.now() + 1800;
+        server.warningUntil = getGameTime() + 1800;
         collisionFlashIndex = serverIndex;
         collisionFlashUntil = server.warningUntil;
         const warning =
           `Overload warning: Server ${server.id}, ${server.name} is full.`;
         updateServerStatus();
         updateSelectionFeedback();
-        drawPlayfield(performance.now());
+        drawPlayfield(getGameTime());
         failLevel(`${warning} The workload cannot be assigned without exceeding capacity.`);
         return;
       }
       if (server.load + workload.units > server.capacity) {
         const attemptedLoad = server.load + workload.units;
         server.overloaded = true;
-        server.warningUntil = performance.now() + 1800;
+        server.warningUntil = getGameTime() + 1800;
         collisionFlashIndex = serverIndex;
         collisionFlashUntil = server.warningUntil;
         updateServerStatus();
         updateSelectionFeedback();
-        drawPlayfield(performance.now());
+        drawPlayfield(getGameTime());
         failLevel(
           `Overload warning: ${workload.value} would exceed Server ${server.id}, ${server.name} capacity (${attemptedLoad}% needed).`,
         );
@@ -1887,10 +2082,10 @@ gameCanvas.addEventListener("click", (event) => {
       server.load = Math.min(server.capacity, server.load + workload.units);
       workload.destination = serverIndex;
       workload.assigned = true;
-      workload.assignmentStart = performance.now();
+      workload.assignmentStart = getGameTime();
       server.overloaded = server.load >= 100;
       collisionFlashIndex = serverIndex;
-      collisionFlashUntil = performance.now() + (server.overloaded ? 1800 : 700);
+      collisionFlashUntil = getGameTime() + (server.overloaded ? 1800 : 700);
       selectedWorkload = -1;
       selectedServer = -1;
       const state =
@@ -1916,7 +2111,7 @@ gameCanvas.addEventListener("click", (event) => {
         `Server ${server.id}, ${server.name}, selected. Current load ${server.load} percent.`;
     }
     updateSelectionFeedback();
-    drawPlayfield(performance.now());
+    drawPlayfield(getGameTime());
     return;
   }
 
@@ -1940,7 +2135,7 @@ gameCanvas.addEventListener("click", (event) => {
     liveMessage.textContent =
       `Workload ${workload.value} selected. Choose Server 01, Server 02, or Server 03.`;
     updateSelectionFeedback();
-    drawPlayfield(performance.now());
+    drawPlayfield(getGameTime());
     return;
   }
 });

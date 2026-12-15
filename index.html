@@ -134,6 +134,28 @@
           <i></i>
           <span>SYS.001</span>
         </div>
+        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
+          <div class="level-overlay__card">
+            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
+            <h2 id="pause-overlay-title">GAME PAUSED</h2>
+            <p class="level-overlay__message" id="pause-overlay-status">
+              Simulation suspended. Resume to continue from your exact cluster state.
+            </p>
+            <div class="level-overlay__actions">
+              <button class="start-button level-overlay__button" id="resume-button" type="button">
+                <span class="start-button__icon" aria-hidden="true">▶</span>
+                RESUME
+                <span class="start-button__arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="restart-button" id="pause-restart-button" type="button">
+                <span aria-hidden="true">↻</span> RESTART LEVEL
+              </button>
+              <button class="restart-button" id="pause-main-menu-button" type="button">
+                MAIN MENU
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="level-screen" id="level-select-screen" aria-labelledby="level-select-title" hidden>
@@ -295,6 +317,28 @@
             </button>
           </article>
         </div>
+        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
+          <div class="level-overlay__card">
+            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
+            <h2 id="pause-overlay-title">GAME PAUSED</h2>
+            <p class="level-overlay__message" id="pause-overlay-status">
+              Simulation suspended. Resume to continue from your exact cluster state.
+            </p>
+            <div class="level-overlay__actions">
+              <button class="start-button level-overlay__button" id="resume-button" type="button">
+                <span class="start-button__icon" aria-hidden="true">▶</span>
+                RESUME
+                <span class="start-button__arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="restart-button" id="pause-restart-button" type="button">
+                <span aria-hidden="true">↻</span> RESTART LEVEL
+              </button>
+              <button class="restart-button" id="pause-main-menu-button" type="button">
+                MAIN MENU
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="game-screen" id="game-screen" aria-labelledby="game-screen-title" hidden>
@@ -303,7 +347,12 @@
             <p class="eyebrow"><span>02</span> &nbsp; LIVE OPERATIONS</p>
             <h2 id="game-screen-title" tabindex="-1">BALANCING <span>CHAMBER</span></h2>
           </div>
-          <span class="game-screen__session"><i class="tiny-dot"></i> SESSION READY</span>
+          <div class="game-screen__controls">
+            <span class="game-screen__session"><i class="tiny-dot"></i> SESSION READY</span>
+            <button class="pause-button" id="pause-button" type="button" aria-label="Pause game" aria-pressed="false">
+              <span aria-hidden="true">❚❚</span> PAUSE
+            </button>
+          </div>
         </div>
 
         <div class="hud" aria-label="Game status">
@@ -359,7 +408,29 @@
             <section class="challenge-guide" aria-labelledby="challenge-guide-title">
               <p class="challenge-guide__eyebrow" id="challenge-guide-title">LEVEL 1 BRIEFING</p>
               <div id="stage-guide" aria-live="polite"></div>
-            </section>
+              <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
+          <div class="level-overlay__card">
+            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
+            <h2 id="pause-overlay-title">GAME PAUSED</h2>
+            <p class="level-overlay__message" id="pause-overlay-status">
+              Simulation suspended. Resume to continue from your exact cluster state.
+            </p>
+            <div class="level-overlay__actions">
+              <button class="start-button level-overlay__button" id="resume-button" type="button">
+                <span class="start-button__icon" aria-hidden="true">▶</span>
+                RESUME
+                <span class="start-button__arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="restart-button" id="pause-restart-button" type="button">
+                <span aria-hidden="true">↻</span> RESTART LEVEL
+              </button>
+              <button class="restart-button" id="pause-main-menu-button" type="button">
+                MAIN MENU
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
             <ol class="instructions__list">
               <li><span>01</span> Distribute incoming workloads across available servers.</li>
               <li><span>02</span> Monitor server health and watch for rising load.</li>
@@ -400,6 +471,28 @@
               <button class="restart-button" id="replay-level-button" type="button" hidden>PLAY LEVEL 1 AGAIN</button>
               <button class="restart-button" id="overlay-level-select-button" type="button">LEVEL SELECT</button>
               <button class="restart-button" id="return-home-button" type="button">BACK TO HOME</button>
+            </div>
+          </div>
+        </div>
+        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-overlay-title" hidden>
+          <div class="level-overlay__card">
+            <p class="eyebrow" id="pause-overlay-eyebrow"><span>LEVEL 01</span> &nbsp; SYSTEM PAUSED</p>
+            <h2 id="pause-overlay-title">GAME PAUSED</h2>
+            <p class="level-overlay__message" id="pause-overlay-status">
+              Simulation suspended. Resume to continue from your exact cluster state.
+            </p>
+            <div class="level-overlay__actions">
+              <button class="start-button level-overlay__button" id="resume-button" type="button">
+                <span class="start-button__icon" aria-hidden="true">▶</span>
+                RESUME
+                <span class="start-button__arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="restart-button" id="pause-restart-button" type="button">
+                <span aria-hidden="true">↻</span> RESTART LEVEL
+              </button>
+              <button class="restart-button" id="pause-main-menu-button" type="button">
+                MAIN MENU
+              </button>
             </div>
           </div>
         </div>
